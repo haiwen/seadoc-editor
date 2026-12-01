@@ -17,7 +17,7 @@ import FontSizeScale from '../../font/menu/font-size/font-size-scale';
 import { unWrapLinkNode } from '../../link/helpers';
 import { getValue, isMenuDisabled, addMark, removeMark } from '../helpers';
 
-const TextStyleMenuList = ({ editor, t, isRichEditor, className, idPrefix, readonly, onColorPickerUnmount }) => {
+const TextStyleMenuList = ({ editor, t, isRichEditor, className, idPrefix, readonly, onColorPickerUnmount, closeColorMenuOnArrowKey }) => {
   let selectedFontSize = getFontSize(editor);
   let selectedFontSizeValue = selectedFontSize;
   const enableSeafileAI = context.getSetting('enableSeafileAI');
@@ -114,6 +114,7 @@ const TextStyleMenuList = ({ editor, t, isRichEditor, className, idPrefix, reado
       };
       if (item.isColor) {
         itemProps['onColorPickerUnmount'] = onColorPickerUnmount;
+        itemProps['closeOnArrowKey'] = closeColorMenuOnArrowKey;
         itemProps['setColor'] = (color, shouldFocus) => setColor(item.type, color, shouldFocus);
         itemProps['defaultColorTip'] = item.type === TEXT_STYLE_MAP.COLOR ? t('Default') : '';
         itemProps['lastUsedColor'] = item.type === TEXT_STYLE_MAP.COLOR ? lastUsedFontColor : lastUsedHighlightColor;
@@ -123,7 +124,7 @@ const TextStyleMenuList = ({ editor, t, isRichEditor, className, idPrefix, reado
     });
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, lastUsedFontColor, lastUsedHighlightColor, readonly, onColorPickerUnmount]);
+  }, [editor, lastUsedFontColor, lastUsedHighlightColor, readonly, onColorPickerUnmount, closeColorMenuOnArrowKey]);
 
   let list = getTextStyleList(TEXT_STYLE);
   const dropdownList = getTextStyleList(TEXT_STYLE_MORE);
@@ -160,6 +161,7 @@ TextStyleMenuList.propTypes = {
   editor: PropTypes.object,
   isCommentEditor: PropTypes.bool, // Apply for comment editor
   onColorPickerUnmount: PropTypes.func,
+  closeColorMenuOnArrowKey: PropTypes.bool,
 };
 
 export default withTranslation('sdoc-editor')(TextStyleMenuList);
