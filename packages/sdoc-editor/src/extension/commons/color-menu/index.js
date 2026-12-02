@@ -47,6 +47,7 @@ const ColorMenu = ({
   lastUsedColor,
   updateLastUsedColor,
   onColorPickerUnmount,
+  closeOnArrowKey = false,
 }) => {
   const popoverRef = useRef(null);
   const moreColorsPopoverRef = useRef(null);
@@ -68,6 +69,27 @@ const ColorMenu = ({
   useEffect(() => () => {
     pickerDragsRef.current.forEach(drag => drag.cleanup());
   }, []);
+
+  useEffect(() => {
+    if (!closeOnArrowKey || !isShowMenu) return;
+
+    const handleKeyDown = (event) => {
+      if (event.isComposing) return;
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      if (event.target?.tagName === 'INPUT' && pickerContainerRef.current?.contains(event.target)) {
+        return;
+      }
+      if (isPickerShow) {
+        moreColorsPopoverRef.current?.toggle();
+        setPickerShow(false);
+      }
+      popoverRef.current?.toggle();
+      setMenuShow(false);
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [closeOnArrowKey, isShowMenu, isPickerShow]);
 
   const onSetColor = useCallback((color, shouldClose = true, shouldFocus = true, shouldRecord = true) => {
     if (disabled) return;
@@ -305,6 +327,7 @@ ColorMenu.propTypes = {
   updateLastUsedColor: PropTypes.func.isRequired,
   setColor: PropTypes.func.isRequired,
   onColorPickerUnmount: PropTypes.func,
+  closeOnArrowKey: PropTypes.bool,
 };
 
 export default withTranslation('sdoc-editor')(ColorMenu);
