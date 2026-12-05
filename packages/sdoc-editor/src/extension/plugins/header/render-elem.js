@@ -84,7 +84,7 @@ export const renderHeader = (props, editor) => {
           contentEditable={false}
           onMouseDown={onToggleCollapsed}
         >
-          <span className={classnames('sdocfont', collapsed ? 'sdoc-big-caret-up' : 'sdoc-big-drop-down')}></span>
+          <span className={classnames('sdocfont', collapsed ? 'sdoc-caret-up' : 'sdoc-drop-down')}></span>
         </span>
         <div className='sdoc-header-content'>
           {isShowPlaceHolder && <Placeholder title={'Header'} top={0} />}
