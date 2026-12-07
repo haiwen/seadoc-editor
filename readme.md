@@ -24,8 +24,24 @@ npm run build
 
 ### Release version
 
+Add a changeset for each change to be released and commit it with the change:
+
+```bash
+npm run changeset
 ```
+
+On an up-to-date `main`, apply the pending changesets. Changesets keeps the two public packages at the same version and updates their changelogs. The command also refreshes the npm lockfile.
+
+```bash
+npm run version-packages
+```
+
+Review and commit the version changes as `chore(release): publish`. Then create the tags on that commit and push them with `main`. The wrapper tag triggers the npm publish workflow.
+
+```bash
 npm run release
+VERSION=$(node -p "require('./packages/sdoc-editor/package.json').version")
+git push --atomic origin main "refs/tags/@seafile/sdoc-editor@$VERSION" "refs/tags/@seafile/seafile-sdoc-editor@$VERSION"
 ```
 
 ## Developer test
