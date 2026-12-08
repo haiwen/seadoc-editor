@@ -1,7 +1,7 @@
 import { Editor, Transforms, Element, Node, Path } from '@seafile/slate';
 import context from '../../../context';
 import LocalStorage from '../../../utils/local-storage-utils';
-import { ELEMENT_TYPE, HEADER, HEADERS, PARAGRAPH, SUBTITLE, TITLE, TOGGLE_HEADER } from '../../constants';
+import { BLOCKQUOTE, ELEMENT_TYPE, HEADER, HEADERS, PARAGRAPH, SUBTITLE, TITLE, TOGGLE_HEADER } from '../../constants';
 import { findPath, getNodeType } from '../../core';
 
 const HEADER_COLLAPSE_STORAGE_PREFIX = 'sdoc-header-collapsed:';
@@ -42,7 +42,21 @@ const getHeaderId = (editor, element, defaultPath) => {
   return Node.get(editor, path)?.id || `path:${path.join('.')}`;
 };
 
+export const isHeaderInBlockquote = (editor, element, defaultPath) => {
+  const path = findPath(editor, element, defaultPath);
+  if (!path || path.length <= 1) return false;
+
+  return !!Editor.above(editor, {
+    at: path,
+    match: n => Element.isElement(n) && n.type === BLOCKQUOTE,
+  });
+};
+
 export const isHeaderCollapsed = (editor, element, defaultPath) => {
+  if (isHeaderInBlockquote(editor, element, defaultPath)) {
+    return false;
+  }
+
   const headerId = getHeaderId(editor, element, defaultPath);
   if (!headerId) {
     return !!element?.collapsed;

@@ -4,7 +4,7 @@ import { ReactEditor } from '@seafile/slate-react';
 import classnames from 'classnames';
 import { SDOC_FONT_SIZE } from '../../constants';
 import { isEmptyNode } from '../paragraph/helper';
-import { isHeaderCollapsed, toggleHeaderCollapsed } from './helpers';
+import { isHeaderCollapsed, isHeaderInBlockquote, toggleHeaderCollapsed } from './helpers';
 import Placeholder from './placeholder';
 import './render-elem.css';
 
@@ -41,6 +41,7 @@ export const renderHeader = (props, editor) => {
   const { type } = element;
   const level = type.split('header')[1];
   const currentPath = ReactEditor.findPath(editor, element);
+  const isInBlockquote = isHeaderInBlockquote(editor, element, currentPath);
   const collapsed = isHeaderCollapsed(editor, element, currentPath);
   const style = {
     textAlign: element.align,
@@ -76,16 +77,18 @@ export const renderHeader = (props, editor) => {
       style={{ position: isShowPlaceHolder ? 'relative' : '', ...style }}
     >
       <div className='sdoc-header-row'>
-        <span
-          className={classnames('sdoc-header-collapse-prefix d-print-none', {
-            'sdoc-header-collapse-prefix-visible': collapsed,
-            'sdoc-header-collapse-prefix-collapsed': collapsed,
-          })}
-          contentEditable={false}
-          onMouseDown={onToggleCollapsed}
-        >
-          <span className={classnames('sdocfont', collapsed ? 'sdoc-caret-up' : 'sdoc-drop-down')}></span>
-        </span>
+        {!isInBlockquote && (
+          <span
+            className={classnames('sdoc-header-collapse-prefix d-print-none', {
+              'sdoc-header-collapse-prefix-visible': collapsed,
+              'sdoc-header-collapse-prefix-collapsed': collapsed,
+            })}
+            contentEditable={false}
+            onMouseDown={onToggleCollapsed}
+          >
+            <span className={classnames('sdocfont', collapsed ? 'sdoc-caret-up' : 'sdoc-drop-down')}></span>
+          </span>
+        )}
         <div className='sdoc-header-content'>
           {isShowPlaceHolder && <Placeholder title={'Header'} top={0} />}
           {children}
