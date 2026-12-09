@@ -17,6 +17,10 @@
   caret-color: blue;
 }
 
+.sdoc-editor__article #sdoc-editor {
+  outline: none;
+}
+
 .sdoc-editor__article .sdoc-drag-cover::before {
   content: ' ';
   width: 59px;

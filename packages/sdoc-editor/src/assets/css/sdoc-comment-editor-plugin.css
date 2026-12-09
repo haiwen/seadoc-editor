@@ -1,3 +1,7 @@
+.sdoc-comment-editor #sdoc-editor {
+  outline: none;
+}
+
 /* List */
 .sdoc-editor-container .sdoc-comment-editor .list-container {
   padding-left: 2em !important; 
