@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DOCUMENT_PLUGIN_EDITOR, INTERNAL_EVENT, WIKI_EDITOR, FULL_WIDTH_MODE } from '../constants';
+import { HeaderCollapseContext } from '../hooks/use-header-collapse-context';
 import { useScrollContext } from '../hooks/use-scroll-context';
 import { getStyleByDefaultMode } from '../utils/default-mode';
 import EventBus from '../utils/event-bus';
@@ -10,6 +11,20 @@ export default function ArticleContainer({ editor, children }) {
   const scrollRef = useScrollContext();
   const articleRef = useRef(null);
   const [containerStyle, setContainerStyle] = useState({});
+  const [headerCollapseVersion, setHeaderCollapseVersion] = useState(0);
+
+  useEffect(() => {
+    if (!editor) return;
+    const prevHandler = editor.onHeaderCollapseStateChange;
+    editor.onHeaderCollapseStateChange = () => {
+      setHeaderCollapseVersion(version => version + 1);
+      prevHandler?.();
+    };
+
+    return () => {
+      editor.onHeaderCollapseStateChange = prevHandler;
+    };
+  }, [editor]);
 
   useEffect(() => {
     const article = articleRef.current.children[0];
@@ -71,16 +86,18 @@ export default function ArticleContainer({ editor, children }) {
   const articleContainerStyle = editor.editorType !== WIKI_EDITOR && editor.getArticleStyle ? { width: articleStyle.width } : containerStyle;
 
   return (
-    <div className='sdoc-article-container' style={articleContainerStyle}>
-      {React.Children.count(children) === 1 && (
-        <div className='article sdoc-editor__article' style={articleStyle} id="sdoc-editor-print-wrapper" ref={articleRef}>{children}</div>
-      )}
-      {React.Children.count(children) > 1 && (
-        <>
-          <div className='article sdoc-editor__article' style={articleStyle} id="sdoc-editor-print-wrapper" ref={articleRef}>{children[0]}</div>
-          {[...children.slice(1)]}
-        </>
-      )}
-    </div>
+    <HeaderCollapseContext.Provider value={headerCollapseVersion}>
+      <div className='sdoc-article-container' style={articleContainerStyle}>
+        {React.Children.count(children) === 1 && (
+          <div className='article sdoc-editor__article' style={articleStyle} id="sdoc-editor-print-wrapper" ref={articleRef}>{children}</div>
+        )}
+        {React.Children.count(children) > 1 && (
+          <>
+            <div className='article sdoc-editor__article' style={articleStyle} id="sdoc-editor-print-wrapper" ref={articleRef}>{children[0]}</div>
+            {[...children.slice(1)]}
+          </>
+        )}
+      </div>
+    </HeaderCollapseContext.Provider>
   );
 }

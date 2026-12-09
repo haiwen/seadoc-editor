@@ -128,16 +128,6 @@ const WikiEditor = forwardRef(({ editor: propsEditor, document, isReloading, isW
     setSlateValue(value);
   };
 
-  useEffect(() => {
-    validEditor.onHeaderCollapseStateChange = () => {
-      setSlateValue(value => [...value]);
-    };
-
-    return () => {
-      validEditor.onHeaderCollapseStateChange = null;
-    };
-  }, [validEditor]);
-
   if (isReloading || isLoadingMathJax) {
     return (
       <div className="h-100 w-100 d-flex align-items-center justify-content-center">

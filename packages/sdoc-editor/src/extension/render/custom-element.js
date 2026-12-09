@@ -1,6 +1,7 @@
 import React from 'react';
 import { useReadOnly, useSlateStatic } from '@seafile/slate-react';
 import { DIFF_VIEWER } from '../../constants';
+import { useHeaderCollapseVersion } from '../../hooks/use-header-collapse-context';
 import { BLOCKQUOTE, LINK, CHECK_LIST_ITEM, HEADER1, HEADER2, HEADER3, HEADER4, HEADER5, HEADER6, LIST_ITEM, ORDERED_LIST, PARAGRAPH,
   UNORDERED_LIST, CODE_BLOCK, CODE_LINE, IMAGE, IMAGE_BLOCK, VIDEO, ELEMENT_TYPE, SDOC_LINK, FILE_LINK, TITLE, SUBTITLE, CALL_OUT,
   SUPPORTED_SIDE_OPERATION_TYPE, MENTION, MENTION_TEMP, FILE_LINK_INSET_INPUT_TEMP, QUICK_INSERT
@@ -17,6 +18,7 @@ import { setDataRoot, setMouseEnter, onDragOver, onDragLeave, onDrop } from './h
 const CustomRenderElement = (props) => {
   const editor = useSlateStatic();
   const readonly = useReadOnly();
+  useHeaderCollapseVersion();
   const { element, attributes } = props;
 
   if (SUPPORTED_SIDE_OPERATION_TYPE.includes(element.type)) {

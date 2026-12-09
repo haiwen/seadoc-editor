@@ -245,16 +245,6 @@ const SdocEditor = forwardRef(({ editor: propsEditor, document, isReloading, sho
     }
   };
 
-  useEffect(() => {
-    validEditor.onHeaderCollapseStateChange = () => {
-      setSlateValue(value => [...value]);
-    };
-
-    return () => {
-      validEditor.onHeaderCollapseStateChange = null;
-    };
-  }, [validEditor]);
-
   const isFreezed = context.getSetting('isFreezed');
 
   if (isReloading || isLoadingMathJax) {
