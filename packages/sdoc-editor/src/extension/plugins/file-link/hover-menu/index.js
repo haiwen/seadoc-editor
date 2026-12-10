@@ -50,7 +50,7 @@ const FileLinkHoverMenu = ({ editor, menuPosition, element, onUnwrapFileLinkNode
     }
     onHideInsertHoverMenu();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [editor, element]);
 
   const selectedType = element.display_type || FILE_LINK_TYPE.TEXT_LINK;
   const id = `file-link-display-type-${element.id}`;

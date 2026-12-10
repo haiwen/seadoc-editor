@@ -3,6 +3,7 @@ import { Editor } from '@seafile/slate';
 import { useSlateStatic, ReactEditor } from '@seafile/slate-react';
 import PropTypes from 'prop-types';
 import { registerResizeEvents, unregisterResizeEvents } from '../../../../utils/mouse-event';
+import { findPath } from '../../../core';
 import { COLUMN_MIN_WIDTH } from '../constants';
 import { updateColumnWidth } from '../helper';
 import ColumnResizeHandler from './column-resize-handler';
@@ -36,7 +37,8 @@ const ResizeHandlers = ({ element, handleResizeColumn }) => {
   }, [element.column]);
 
   useEffect(() => {
-    const path = ReactEditor.findPath(editor, element);
+    const path = findPath(editor, element);
+    if (!path) return;
     const [node] = Editor.node(editor, path);
     const domNode = ReactEditor.toDOMNode(editor, node);
     if (!domNode.querySelectorAll('.sdoc-multicolumn-column')) return;
@@ -110,7 +112,7 @@ const ResizeHandlers = ({ element, handleResizeColumn }) => {
       });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handleResizeColumn, column, isDraggingResizeHandler, isMouseNearBorder]);
+  }, [editor, element, handleResizeColumn, column, isDraggingResizeHandler, isMouseNearBorder]);
 
   let leftAccumulator = 0;
   const columns = Array.isArray(column) ? column : [];

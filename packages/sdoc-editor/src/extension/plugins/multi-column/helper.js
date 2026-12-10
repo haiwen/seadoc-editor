@@ -146,6 +146,7 @@ export const addMiddleColumnInMultiColumn = (editor, topTargetNode, targetPath) 
 
 export const updateColumnWidth = (editor, element, column, newPath) => {
   const path = findPath(editor, element, newPath);
+  if (!path) return;
   const gridTemplateColumns = column.map(column => `${column.width}px`).join(' ');
   Transforms.setNodes(editor, { column: column, style: { gridTemplateColumns } }, { at: path });
 };

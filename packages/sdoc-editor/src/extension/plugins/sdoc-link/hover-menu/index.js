@@ -55,7 +55,7 @@ const SdocLinkHoverMenu = ({ editor, menuPosition, element, onUnwrapFileLinkNode
     }
     onHideInsertHoverMenu();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [editor, element]);
 
   const handleOpenLinkPreview = useCallback((pluginName) => {
     console.log('dfasdfa');

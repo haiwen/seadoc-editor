@@ -170,17 +170,28 @@ export const isRangeInNotAllowedType = (editor, range) => {
 };
 
 export const isNotAllowed = (editor, range) => {
+  if (!range || !range[0]) return true;
   const { domRange } = range[0];
-  const slateRange = ReactEditor.toSlateRange(editor, domRange, { exactMatch: true });
-  return isRangeInNotAllowedType(editor, slateRange);
+  try {
+    const slateRange = ReactEditor.toSlateRange(editor, domRange, { exactMatch: true });
+    return isRangeInNotAllowedType(editor, slateRange);
+  } catch (error) {
+    return true;
+  }
 };
 
 export const handleReplaceKeyword = (editor, highlightInfos, replacedContent) => {
   if (!highlightInfos || !highlightInfos.length) return;
   // Delete from backward avoiding the range changed
-  highlightInfos.reverse().forEach((highlightInfo) => {
+  [...highlightInfos].reverse().forEach((highlightInfo) => {
+    if (!highlightInfo || !highlightInfo.length) return;
     const { domRange } = highlightInfo[highlightInfo.length - 1];
-    const slateRange = ReactEditor.toSlateRange(editor, domRange, { exactMatch: true });
+    let slateRange;
+    try {
+      slateRange = ReactEditor.toSlateRange(editor, domRange, { exactMatch: true });
+    } catch (error) {
+      return;
+    }
     if (isRangeInNotAllowedType(editor, slateRange)) return;
 
     Transforms.insertText(editor, replacedContent, { at: Editor.end(editor, slateRange) });

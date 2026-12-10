@@ -13,6 +13,8 @@ import './index.css';
 const MultiColumn = ({ className, attributes, children, element }) => {
   const editor = useSlateStatic();
   const multiColumn = useRef(null);
+  const elementRef = useRef(element);
+  elementRef.current = element;
   const [style, setStyle] = useState(element.style ? { ...element.style } : {});
   const multiColumnContainerClassName = classNames('sdoc-multicolumn-container', className);
   const [pageWidth, setPageWidth] = useState(isMobile ? 0 : getCurrentPageWidth(editor));
@@ -35,23 +37,24 @@ const MultiColumn = ({ className, attributes, children, element }) => {
     if (!sdocEditorPage) return;
 
     const resizeObserver = new ResizeObserver(entries => {
+      const currentElement = elementRef.current;
       const newPageWidth = entries[0]?.contentRect.width;
       // Check if sdocPageWidth changes
       if (pageWidth && newPageWidth !== pageWidth) {
         const scaleFactor = (newPageWidth + LAST_COLUMN_MARGIN_RIGHT_WIDTH) / (pageWidth + LAST_COLUMN_MARGIN_RIGHT_WIDTH);
-        const updatedColumns = element.column.map(item => ({
+        const updatedColumns = currentElement.column.map(item => ({
           ...item,
           width: item.width * scaleFactor,
         }));
 
         const columnWidthList = updatedColumns.map(item => `${item.width}px`);
-        const newStyle = { ...element.style, gridTemplateColumns: columnWidthList.join(' ') };
+        const newStyle = { ...currentElement.style, gridTemplateColumns: columnWidthList.join(' ') };
         setStyle(newStyle);
         setPageWidth(newPageWidth);
-        updateColumnWidth(editor, element, updatedColumns);
+        updateColumnWidth(editor, currentElement, updatedColumns);
       } else {
-        const columnWidthList = element.column.map(item => `${item.width}px`);
-        const newStyle = { ...element.style, gridTemplateColumns: columnWidthList.join(' ') };
+        const columnWidthList = currentElement.column.map(item => `${item.width}px`);
+        const newStyle = { ...currentElement.style, gridTemplateColumns: columnWidthList.join(' ') };
         setStyle(newStyle);
       }
     });

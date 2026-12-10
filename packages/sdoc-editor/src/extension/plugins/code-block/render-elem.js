@@ -31,15 +31,13 @@ const CodeBlock = ({ attributes, children, element, editor }) => {
     const { value: language } = lang;
     const path = ReactEditor.findPath(editor, element);
     Transforms.setNodes(editor, { language }, { at: path });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [editor, element]);
 
   const onChangeAutoLineWrap = useCallback((autoWrap) => {
     const path = ReactEditor.findPath(editor, element);
     const newStyle = { ...style, white_space: autoWrap };
     Transforms.setNodes(editor, { style: newStyle }, { at: path });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [editor, element, style]);
 
   const onCopyCodeBlock = useCallback(() => {
     setClipboardCodeBlockData(element);

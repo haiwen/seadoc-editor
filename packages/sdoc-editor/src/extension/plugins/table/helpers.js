@@ -1287,7 +1287,8 @@ export const getCellHighlightClassName = (primaryColorClassName, rowIndex) => {
 
 
 export const focusClosestCellWhenJustifyCellSize = (editor, adjustingCell) => {
-  const cellPath = ReactEditor.findPath(editor, adjustingCell);
+  const cellPath = findPath(editor, adjustingCell);
+  if (!cellPath) return;
   focusEditor(editor, Editor.end(editor, cellPath));
 };
 
