@@ -6,6 +6,16 @@ import { CLIPBOARD_CUT_COMMENT_KEY, CLIPBOARD_ORIGIN_SDOC_KEY } from '../extensi
 import ObjectUtils from '../utils/object-utils';
 import * as OPERATION from './constants';
 
+const ensureNodeIds = (node) => {
+  if (!ObjectUtils.isObject(node)) return;
+  if (!node.id) {
+    node.id = slugid.nice();
+  }
+  if (Array.isArray(node.children)) {
+    node.children.forEach(ensureNodeIds);
+  }
+};
+
 export const decorateOperation = (editor, operation) => {
   let newOperation = deepCopy(operation);
   const { type } = newOperation;
@@ -19,7 +29,7 @@ export const decorateOperation = (editor, operation) => {
     }
     case OPERATION.INSERT_NODE: {
       let { path, node } = newOperation;
-      if (!node.id) node.id = slugid.nice(); // generate an id for insert node
+      ensureNodeIds(node); // generate missing ids for inserted node and descendants
 
       const parent = Node.parent(editor, path);
       newOperation['parent_node_id'] = parent.id;
