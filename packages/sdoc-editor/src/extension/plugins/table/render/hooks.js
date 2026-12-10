@@ -31,6 +31,12 @@ export const useTableRootScrollLeftContext = () => {
   return useContext(TableRootScrollLeftContext);
 };
 
+export const TableLayoutContext = createContext('');
+
+export const useTableLayoutContext = () => {
+  return useContext(TableLayoutContext);
+};
+
 export const useContextMenu = (tableScrollWrapper) => {
 
   const scrollRef = useScrollContext();

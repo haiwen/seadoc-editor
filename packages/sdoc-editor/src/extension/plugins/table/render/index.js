@@ -12,7 +12,7 @@ import { findPath } from '../../../core';
 import { EMPTY_SELECTED_RANGE } from '../constants';
 import { getTableColumns, setTableSelectedRange, getFirstTableCell, getRowHeight, adjustCombinedCellRange } from '../helpers';
 import DragHandlers from './drag-handlers';
-import { ResizeHandlersContext, TableSelectedRangeContext, SettingSelectRangeContext } from './hooks';
+import { ResizeHandlersContext, TableLayoutContext, TableSelectedRangeContext, SettingSelectRangeContext } from './hooks';
 import ResizeHandlers from './resize-handlers';
 import ResizeMask from './resize-mask';
 import TableHeader from './table-header';
@@ -20,6 +20,12 @@ import TableRoot from './table-root';
 
 import './index.css';
 import './alternate-color.css';
+
+const getTableLayoutKey = (table) => {
+  return (table?.children || [])
+    .map(row => `${row.id}:${(row.children || []).map(cell => cell.id).join(',')}`)
+    .join('|');
+};
 
 const Table = ({ className, attributes, children, element }) => {
   const isSelected = useSelected();
@@ -193,52 +199,55 @@ const Table = ({ className, attributes, children, element }) => {
 
   const rowHeightList = element.children.map((item, index) => getRowHeight(item, index));
   style.gridAutoRows = rowHeightList.map(item => `minmax(${item}px, auto)`).join(' ');
+  const tableLayoutKey = getTableLayoutKey(element);
 
   return (
-    <TableSelectedRangeContext.Provider value={selectedRange}>
-      <ResizeHandlersContext.Provider value={columns}>
-        <SettingSelectRangeContext.Provider value={isSettingSelectRange}>
-          <TableRoot columns={columns} attributes={attributes}>
-            {isSelected && (
-              <TableHeader
-                editor={editor}
-                table={element}
-                setSelectedRange={setSelectedRangeByClick}
-                setIsDragMove={setIsDragMove}
-              />
-            )}
-            <div
-              className={classnames(tableContainerClassName)}
-              style={style}
-              onMouseDown={onMouseDown}
-              ref={table}
-              data-id={element.id}
-            >
-              {children}
-              {!isSettingSelectRange && (
-                <ResizeMask
+    <TableLayoutContext.Provider value={tableLayoutKey}>
+      <TableSelectedRangeContext.Provider value={selectedRange}>
+        <ResizeHandlersContext.Provider value={columns}>
+          <SettingSelectRangeContext.Provider value={isSettingSelectRange}>
+            <TableRoot columns={columns} attributes={attributes}>
+              {isSelected && (
+                <TableHeader
                   editor={editor}
                   table={element}
-                  handleShowResizeHandler={handleShowResizeHandler}
-                  hideResizeHandlers={hideResizeHandlers}
-                  handlerStartDragging={handlerStartDragging}
-                  isDraggingResizeHandler={isDraggingResizeHandler}
-                />)}
-              {!isSettingSelectRange && isShowResizeHandlers && (
-                <ResizeHandlers
-                  hideResizeHandlers={hideResizeHandlers}
-                  element={element}
-                  resizeCellMaskInfo={resizeCellMaskInfo}
-                  isDraggingResizeHandler={isDraggingResizeHandler}
-                />)}
-              {isDragMove && (
-                <DragHandlers table={element} />
+                  setSelectedRange={setSelectedRangeByClick}
+                  setIsDragMove={setIsDragMove}
+                />
               )}
-            </div>
-          </TableRoot>
-        </SettingSelectRangeContext.Provider>
-      </ResizeHandlersContext.Provider>
-    </TableSelectedRangeContext.Provider>
+              <div
+                className={classnames(tableContainerClassName)}
+                style={style}
+                onMouseDown={onMouseDown}
+                ref={table}
+                data-id={element.id}
+              >
+                {children}
+                {!isSettingSelectRange && (
+                  <ResizeMask
+                    editor={editor}
+                    table={element}
+                    handleShowResizeHandler={handleShowResizeHandler}
+                    hideResizeHandlers={hideResizeHandlers}
+                    handlerStartDragging={handlerStartDragging}
+                    isDraggingResizeHandler={isDraggingResizeHandler}
+                  />)}
+                {!isSettingSelectRange && isShowResizeHandlers && (
+                  <ResizeHandlers
+                    hideResizeHandlers={hideResizeHandlers}
+                    element={element}
+                    resizeCellMaskInfo={resizeCellMaskInfo}
+                    isDraggingResizeHandler={isDraggingResizeHandler}
+                  />)}
+                {isDragMove && (
+                  <DragHandlers table={element} />
+                )}
+              </div>
+            </TableRoot>
+          </SettingSelectRangeContext.Provider>
+        </ResizeHandlersContext.Provider>
+      </TableSelectedRangeContext.Provider>
+    </TableLayoutContext.Provider>
   );
 };
 
@@ -265,17 +274,20 @@ function renderTable(props) {
 
     const rowHeightList = element.children.map((item, index) => getRowHeight(item, index));
     style.gridAutoRows = rowHeightList.map(item => `minmax(${item}px, auto)`).join(' ');
+    const tableLayoutKey = getTableLayoutKey(element);
 
     return (
-      <TableRoot columns={columns} attributes={attributes}>
-        <div
-          className={classnames('sdoc-table-container', attributes.className, className)}
-          data-id={element.id}
-          style={style}
-        >
-          {children}
-        </div>
-      </TableRoot>
+      <TableLayoutContext.Provider value={tableLayoutKey}>
+        <TableRoot columns={columns} attributes={attributes}>
+          <div
+            className={classnames('sdoc-table-container', attributes.className, className)}
+            data-id={element.id}
+            style={style}
+          >
+            {children}
+          </div>
+        </TableRoot>
+      </TableLayoutContext.Provider>
     );
   }
 

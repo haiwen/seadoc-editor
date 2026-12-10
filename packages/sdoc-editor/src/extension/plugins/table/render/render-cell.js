@@ -10,11 +10,12 @@ import { TABLE_DRAG_KEY } from '../../../constants';
 import { findPath, focusEditor } from '../../../core';
 import { CELL_SELECTED, DRAG_HANDLER_COLUMN, EMPTY_SELECTED_RANGE, SELECTED_TABLE_CELL_BACKGROUND_COLOR, TABLE_CELL_STYLE } from '../constants';
 import { colorBlend, getHighlightClass, getResizeMaskCellInfo, getTableDragType, moveColumns, moveRows, isHideDragHandlerLine, getTableSelectedRangeAfterDrag } from '../helpers';
-import { useTableSelectedRangeContext } from './hooks';
+import { useTableLayoutContext, useTableSelectedRangeContext } from './hooks';
 
 const TableCell = ({ attributes, element, children }) => {
   const editor = useSlateStatic();
   const selectedRange = useTableSelectedRangeContext() || EMPTY_SELECTED_RANGE;
+  useTableLayoutContext();
   const cellPath = findPath(editor, element, [0, 0]);
   const pathLength = cellPath.length;
   const rowIndex = cellPath[pathLength - 2];
@@ -197,6 +198,8 @@ function renderTableCell(props) {
 
     // eslint-disable-next-line react-hooks/rules-of-hooks
     const editor = useSlateStatic();
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    useTableLayoutContext();
     const cellPath = findPath(editor, element, [0, 0]);
     if (!cellPath) return null;
     const pathLength = cellPath.length;
