@@ -183,6 +183,7 @@ export const handleInsertMultiColumn = (editor, insertPosition, path, multiColum
     if (editor.children.length !== 1 && !currentMultiColumnEntry) {
       Transforms.insertNodes(editor, multiColumnNode, { at: selection });
       Transforms.removeNodes(editor, { at: [path[0]] });
+      insertPath = [path[0]];
     }
     // If there is only one children in the editor, insert the new multi-column node at the next line
     if (editor.children.length === 1 && !currentMultiColumnEntry) {
