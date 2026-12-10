@@ -10,6 +10,8 @@ import MultiColumnRoot from './multi-column-root';
 
 import './index.css';
 
+export const MultiColumnContext = React.createContext(null);
+
 const MultiColumn = ({ className, attributes, children, element }) => {
   const editor = useSlateStatic();
   const multiColumn = useRef(null);
@@ -68,15 +70,17 @@ const MultiColumn = ({ className, attributes, children, element }) => {
   }, [pageWidth, element.style, element.column]);
 
   return (
-    <MultiColumnRoot attributes={attributes}>
-      <div className={multiColumnContainerClassName} style={isMobile ? undefined : style} ref={multiColumn} data-id={element.id}>
-        {children}
-        {!isMobile && !readOnly && <ResizeHandlers
-          element={element}
-          handleResizeColumn={handleResizeColumn}
-        />}
-      </div>
-    </MultiColumnRoot>
+    <MultiColumnContext.Provider value={element.column}>
+      <MultiColumnRoot attributes={attributes}>
+        <div className={multiColumnContainerClassName} style={isMobile ? undefined : style} ref={multiColumn} data-id={element.id}>
+          {children}
+          {!isMobile && !readOnly && <ResizeHandlers
+            element={element}
+            handleResizeColumn={handleResizeColumn}
+          />}
+        </div>
+      </MultiColumnRoot>
+    </MultiColumnContext.Provider>
   );
 };
 

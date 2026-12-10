@@ -1,24 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext } from 'react';
 import { Editor, Path } from '@seafile/slate';
 import { ReactEditor, useSlateStatic } from '@seafile/slate-react';
 import classnames from 'classnames';
 import PropTypes from 'prop-types';
 import { isMobile } from '../../../../utils/common-utils';
+import { MultiColumnContext } from './index';
 
 const Column = ({ attributes, element, children }) => {
   const editor = useSlateStatic();
-  const [columnWidth, setColumnWidth] = useState(element.width || 0);
+  const multiColumns = useContext(MultiColumnContext);
 
   const path = ReactEditor.findPath(editor, element);
   const parentPath = Path.parent(path);
   const [parentNode] = Editor.node(editor, parentPath);
-
-  useEffect(() => {
-    const matchingColumn = parentNode?.column?.find(column => column.key === element.id);
-    if (matchingColumn) {
-      setColumnWidth(matchingColumn.width);
-    }
-  }, [editor, element, parentNode.column]);
+  const columns = multiColumns || parentNode?.column;
+  const matchingColumn = columns?.find(column => column.key === element.id);
+  const columnWidth = matchingColumn ? matchingColumn.width : (element.width || 0);
 
   return (
     <div
