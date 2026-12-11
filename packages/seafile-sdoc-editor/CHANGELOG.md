@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 3.0.280
+
+### Patch Changes
+
+- hide header collapse button inside blockquote
+- Updated dependencies
+  - @seafile/sdoc-editor@3.0.280
+
 ## [3.0.279](https://github.com/haiwen/seadoc-editor/compare/%40seafile%2Fseafile-sdoc-editor%403.0.278...%40seafile%2Fseafile-sdoc-editor%403.0.279) (2026-12-05)
 
 **Note:** Version bump only for package @seafile/seafile-sdoc-editor
@@ -2243,6 +2251,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 ## [2.0.2](https://github.com/seafileltd/sea-sdoc-editor/compare/@seafile/seafile-sdoc-editor@2.0.1...@seafile/seafile-sdoc-editor@2.0.2) (2025-05-30)
 
 **Note:** Version bump only for package @seafile/seafile-sdoc-editor
+
 
 ## 2.0.1 (2025-05-30)
 
