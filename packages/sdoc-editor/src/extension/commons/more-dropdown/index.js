@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UncontrolledPopover } from 'reactstrap';
 import classnames from 'classnames';
@@ -10,7 +10,8 @@ const MoreDropdown = ({
   isRichEditor = true,
   className = 'sdoc-menu-group-item',
   disabled,
-  children
+  children,
+  closeOnArrowKey = false,
 }) => {
   const popoverRef = useRef(null);
   const validClassName = classnames(className, 'sdoc-more-text-button', {
@@ -23,6 +24,20 @@ const MoreDropdown = ({
   const { t } = useTranslation('sdoc-editor');
 
   const [isShowMenu, setIsShowMenu] = useState(false);
+
+  useEffect(() => {
+    if (!closeOnArrowKey || !isShowMenu) return;
+
+    const handleKeyDown = (event) => {
+      if (event.isComposing) return;
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      popoverRef.current?.toggle();
+      setIsShowMenu(false);
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [closeOnArrowKey, isShowMenu]);
 
   const toggle = useCallback((event) => {
     popoverRef.current.toggle();
@@ -67,6 +82,7 @@ MoreDropdown.propTypes = {
   isRichEditor: PropTypes.bool,
   children: PropTypes.array.isRequired,
   classnames: PropTypes.string,
+  closeOnArrowKey: PropTypes.bool,
 };
 
 export default MoreDropdown;
