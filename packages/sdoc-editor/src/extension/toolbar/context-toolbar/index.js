@@ -176,7 +176,7 @@ const ContextToolbar = ({ isColorInputFocused, onColorInputFocusChange }) => {
           editor={editor}
           idPrefix={'sdoc_context_toolbar'}
           onColorPickerUnmount={onColorPickerUnmount}
-          closeColorMenuOnArrowKey
+          closeMenuOnArrowKey
         />
       </MenuGroup>
     </div>,

@@ -17,7 +17,7 @@ import FontSizeScale from '../../font/menu/font-size/font-size-scale';
 import { unWrapLinkNode } from '../../link/helpers';
 import { getValue, isMenuDisabled, addMark, removeMark } from '../helpers';
 
-const TextStyleMenuList = ({ editor, t, isRichEditor, className, idPrefix, readonly, onColorPickerUnmount, closeColorMenuOnArrowKey }) => {
+const TextStyleMenuList = ({ editor, t, isRichEditor, className, idPrefix, readonly, onColorPickerUnmount, closeMenuOnArrowKey }) => {
   let selectedFontSize = getFontSize(editor);
   let selectedFontSizeValue = selectedFontSize;
   const enableSeafileAI = context.getSetting('enableSeafileAI');
@@ -114,7 +114,7 @@ const TextStyleMenuList = ({ editor, t, isRichEditor, className, idPrefix, reado
       };
       if (item.isColor) {
         itemProps['onColorPickerUnmount'] = onColorPickerUnmount;
-        itemProps['closeOnArrowKey'] = closeColorMenuOnArrowKey;
+        itemProps['closeOnArrowKey'] = closeMenuOnArrowKey;
         itemProps['setColor'] = (color, shouldFocus) => setColor(item.type, color, shouldFocus);
         itemProps['defaultColorTip'] = item.type === TEXT_STYLE_MAP.COLOR ? t('Default') : '';
         itemProps['lastUsedColor'] = item.type === TEXT_STYLE_MAP.COLOR ? lastUsedFontColor : lastUsedHighlightColor;
@@ -124,7 +124,7 @@ const TextStyleMenuList = ({ editor, t, isRichEditor, className, idPrefix, reado
     });
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, lastUsedFontColor, lastUsedHighlightColor, readonly, onColorPickerUnmount, closeColorMenuOnArrowKey]);
+  }, [editor, lastUsedFontColor, lastUsedHighlightColor, readonly, onColorPickerUnmount, closeMenuOnArrowKey]);
 
   let list = getTextStyleList(TEXT_STYLE);
   const dropdownList = getTextStyleList(TEXT_STYLE_MORE);
@@ -137,7 +137,10 @@ const TextStyleMenuList = ({ editor, t, isRichEditor, className, idPrefix, reado
           <Component key={index} {...itemProps} />
         );
       })}
-      <MoreDropdown buttonId={idPrefix ? `${idPrefix}_sdoc-more-text-operations` : 'sdoc-more-text-operations'}>
+      <MoreDropdown
+        buttonId={idPrefix ? `${idPrefix}_sdoc-more-text-operations` : 'sdoc-more-text-operations'}
+        closeOnArrowKey={closeMenuOnArrowKey}
+      >
         {dropdownList.map((itemProps, index) => <MenuItem key={index} {...itemProps} />)}
         <FontSizeScale disabled={isDisabled()} onClick={increaseFontSize} id={idPrefix ? `${idPrefix}_sdoc-increase-font-size` : 'sdoc-increase-font-size'} tipMessage={t('Increase_font_size')}>
           <i className="sdocfont sdoc-increase-font-size"></i>
@@ -161,7 +164,7 @@ TextStyleMenuList.propTypes = {
   editor: PropTypes.object,
   isCommentEditor: PropTypes.bool, // Apply for comment editor
   onColorPickerUnmount: PropTypes.func,
-  closeColorMenuOnArrowKey: PropTypes.bool,
+  closeMenuOnArrowKey: PropTypes.bool,
 };
 
 export default withTranslation('sdoc-editor')(TextStyleMenuList);
