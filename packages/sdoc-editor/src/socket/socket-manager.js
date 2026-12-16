@@ -1,6 +1,6 @@
 import { INTERNAL_EVENT } from '../constants';
 import { deleteCursor } from '../cursor/helper';
-import { clientDebug, conflictDebug, serverDebug, stateDebug } from '../utils/debug';
+import { conflictDebug, serverDebug, stateDebug } from '../utils/debug';
 import EventBus from '../utils/event-bus';
 import { syncRemoteOperations, reExecRevertOperationList, revertOperationList, syncRemoteCursorLocation } from './helpers';
 import SocketClient from './socket-client';
@@ -17,16 +17,17 @@ const STATE = {
   NEED_RELOAD: 'need_reload',
 };
 
+const RELOAD_ERRORS = ['load_document_content_error', 'save_operations_to_database_error', 'token_expired'];
+
 class SocketManager {
 
   constructor(editor, document, config) {
     this.editor = editor;
     this.document = document;
     this.socketClient = new SocketClient(config);
-    this.pendingOperationList = []; // Two-dimensional arrays： [operations, operations, ...]
-    this.pendingOperationBeginTimeList = [];
-    this.remoteOperationsList = []; // Same with pending operations
-    this.revertOperationList = [];
+    this.operationBatches = [];
+    this.inFlightAck = null; // When set, the first batch is in flight.
+    this.replayedOperations = new WeakSet();
     this.eventBus = EventBus.getInstance();
     this.state = STATE.IDLE;
   }
@@ -89,17 +90,19 @@ class SocketManager {
     this.socketClient.sendReloadImage();
   };
 
+  getUnconfirmedBatchCount = () => this.operationBatches.length;
+
   onReceiveLocalOperations = (operations) => {
     if (this.editor.readonly) return;
 
-    this.pendingOperationList.push(operations);
+    // Replayed operations are already queued with their original enqueue time.
+    const newOperations = operations.filter(operation => !this.replayedOperations.has(operation));
+    if (newOperations.length === 0) return;
+    const enqueuedAt = Date.now();
+    this.operationBatches.push({ operations: newOperations, enqueuedAt });
 
-    const lastOpBeginTime = new Date().getTime();
-    this.pendingOperationBeginTimeList.push(lastOpBeginTime);
-    const firstOpBeginTime = this.pendingOperationBeginTimeList[0];
-
-    const isExceedExecuteTime = (lastOpBeginTime - firstOpBeginTime) / 1000 > 30 ? true : false;
-    if (isExceedExecuteTime || this.pendingOperationList.length > 50) {
+    const [oldestBatch] = this.operationBatches;
+    if (enqueuedAt - oldestBatch.enqueuedAt > 30000 || this.getUnconfirmedBatchCount() > 50) {
       this.dispatchConnectState('pending_operations_exceed_limit');
     }
 
@@ -107,62 +110,53 @@ class SocketManager {
   };
 
   sendOperations = () => {
-    if (this.editor.readonly) return;
-    if (this.state !== STATE.IDLE) return;
+    if (this.editor.readonly || this.state !== STATE.IDLE || this.operationBatches.length === 0) return;
     stateDebug(`State changed: ${this.state} -> ${STATE.SENDING}`);
     this.state = STATE.SENDING;
     this.sendNextOperations();
   };
 
   sendNextOperations = () => {
-    if (this.state !== STATE.SENDING) return;
-    if (this.pendingOperationList.length === 0) {
+    if (this.state !== STATE.SENDING || this.inFlightAck) return;
+    const [batch] = this.operationBatches;
+    if (!batch) {
       stateDebug(`State Changed: ${this.state} -> ${STATE.IDLE}`);
       this.state = STATE.IDLE;
       return;
     }
 
+    const acknowledge = result => {
+      if (this.inFlightAck !== acknowledge) return;
+      this.inFlightAck = null;
+      this.sendOperationsCallback(result);
+    };
+    this.inFlightAck = acknowledge;
     this.dispatchConnectState('is-saving');
-    const version = this.document.version;
-    const operations = this.pendingOperationList.shift();
-    const selection = this.editor.selection;
-    this._sendingOperations = operations;
-    this.socketClient.sendOperations(operations, version, selection, this.sendOperationsCallback);
+    if (this.inFlightAck !== acknowledge) return;
+    this.socketClient.sendOperations(batch.operations, this.document.version, this.editor.selection, acknowledge);
+  };
+
+  requireReload = (errorType) => {
+    stateDebug(`State Changed: ${this.state} -> ${STATE.NEED_RELOAD}`);
+    this.state = STATE.NEED_RELOAD;
+    this.dispatchConnectState(errorType);
   };
 
   sendOperationsCallback = (result) => {
     if (result && result.success) {
+      this.operationBatches.shift();
       const { version: serverVersion } = result;
       this.document['version'] = serverVersion;
       const lastSavedAt = new Date().getTime();
       this.dispatchConnectState('saved', lastSavedAt);
 
       // send next operations
-      this.pendingOperationBeginTimeList.shift(); // remove current operation's begin time
-      this._sendingOperations = null;
       this.sendNextOperations();
       return;
     }
 
-    // Operations are execute failure
     const { error_type } = result || {};
-    if (
-      error_type === 'load_document_content_error' ||
-      error_type === 'save_operations_to_database_error' ||
-      error_type === 'token_expired'
-    ) {
-      // load_document_content_error: After a short-term reconnection, the content of the document fails to load
-      // save_operation_to_database_error: Save operation to database error
-      this.dispatchConnectState(error_type);
-
-      // reset sending control
-      stateDebug(`State Changed: ${this.state} -> ${STATE.NEED_RELOAD}`);
-      this.state = STATE.NEED_RELOAD;
-      this._sendingOperations = null;
-    } else if (error_type === 'version_behind_server') {
-      // Put the failed operation into the pending list and re-execute it
-      this.pendingOperationList.unshift([...this._sendingOperations]);
-
+    if (error_type === 'version_behind_server') {
       stateDebug(`State Changed: ${this.state} -> ${STATE.CONFLICT}`);
       this.state = STATE.CONFLICT;
       const { lose_operations } = result;
@@ -170,8 +164,8 @@ class SocketManager {
 
     } else if (error_type === 'execute_client_operations_error') {
       this.editor.isRemote = true;
-      const dupSendingOperations = [...this._sendingOperations];
-      revertOperationList(this.editor, [dupSendingOperations]);
+      revertOperationList(this.editor, [this.operationBatches[0].operations]);
+      this.operationBatches.shift();
 
       // Update the save time after revert
       const lastSavedAt = new Date().getTime();
@@ -183,13 +177,10 @@ class SocketManager {
         this.dispatchConnectState(error_type);
 
         // send next operations
-        this._sendingOperations = null;
         this.sendNextOperations();
       });
     } else {
-      this.state = STATE.NEED_RELOAD;
-      this._sendingOperations = null;
-      this.dispatchConnectState('sync_server_operations_error');
+      this.requireReload(RELOAD_ERRORS.includes(error_type) ? error_type : 'sync_server_operations_error');
     }
   };
 
@@ -223,7 +214,6 @@ class SocketManager {
 
       Promise.resolve().then(() => {
         this.editor.isRemote = false;
-        this.revertOperationList = [];
       });
     } else {
       // isConflict
@@ -232,6 +222,7 @@ class SocketManager {
   };
 
   onReconnect = (result) => {
+    if (this.state === STATE.NEED_RELOAD) return;
     const { version: serverVersion } = result;
     const clientVersion = this.getDocumentVersion();
     // The client version is inconsistent with the server version, and the latest operations performed by the server need to be loaded
@@ -243,12 +234,7 @@ class SocketManager {
     // The version consistency indicates that there is no conflict and no processing is required
     stateDebug(`State Changed: ${this.state} -> ${STATE.IDLE}`);
     this.state = STATE.IDLE;
-    if (this.pendingOperationList.length > 0) {
-      clientDebug('After reconnection, manually trigger the execution of ops.');
-      stateDebug(`State Changed: ${this.state} -> ${STATE.SENDING}`);
-      this.state = STATE.SENDING;
-      this.sendNextOperations();
-    }
+    this.sendOperations();
   };
 
   onConflictHappen = () => {
@@ -258,7 +244,7 @@ class SocketManager {
   };
 
   onGetRecentOperations = (result) => {
-    if (this.editor.readonly) return;
+    if (this.editor.readonly || this.state !== STATE.CONFLICT) return;
     const { mode, content } = result;
     conflictDebug('Start conflict resolution');
     // sync document
@@ -272,18 +258,7 @@ class SocketManager {
       this.editor.isRemote = true;
       this.editor.onChange();
 
-      stateDebug(`State Changed: ${this.state} -> ${STATE.IDLE}`);
-      this.editor.isRemote = false;
-      this.state = STATE.IDLE;
-      this._sendingOperations = null;
-
-      // 2. exec client operationList
-      const pendingOperationList = this.pendingOperationList.slice();
-      this.pendingOperationList = [];
-
-      // need resend this operations to server
-      conflictDebug('Re-execute local unsynchronized operations: %o', pendingOperationList);
-      reExecRevertOperationList(this.editor, pendingOperationList);
+      this.replayPendingBatches();
       return;
     }
 
@@ -297,70 +272,50 @@ class SocketManager {
     if (this.editor.readonly) return;
     conflictDebug('resolve conflicts');
     this.editor.isRemote = true;
-    if (this.pendingOperationList.length !== 0) {
-      // 1. Revert operations
-      // 1.1 record reverted operationList & clear pendingOperationList
-      this.revertOperationList = this.pendingOperationList.slice();
-      this.pendingOperationList = [];
+    try {
+      const pendingOperations = this.operationBatches.map(batch => batch.operations);
+      conflictDebug('Revert local operations: %O', pendingOperations);
+      revertOperationList(this.editor, pendingOperations);
 
-      // 1.2 Revert operationList
-      conflictDebug('revert locale operations: %O', this.revertOperationList);
-      revertOperationList(this.editor, this.revertOperationList);
-    }
-
-    loseOperations = loseOperations.sort((prev, next) => prev.version - next.version);
-    conflictDebug('lose operations length: %s', loseOperations.length);
-    while (loseOperations.length > 0) {
-      const operationParams = loseOperations.shift();
-      // 2. execute operations
-      const { operations, version: serverVersion } = operationParams;
-      // 2.1 Update content & version
-      conflictDebug('execute lose operations: %O', operations);
-      try {
+      loseOperations.sort((prev, next) => prev.version - next.version);
+      for (const { operations, version } of loseOperations) {
+        conflictDebug('Execute server operations: %O', operations);
         syncRemoteOperations(this.editor, operations);
-      } catch (error) {
-        stateDebug(`State Changed: ${this.state} -> ${STATE.CONFLICT}`);
-        this.state = STATE.CONFLICT;
-        this.dispatchConnectState('sync_server_operations_error');
-        return;
+        this.document.version = version;
+        this.document.children = this.editor.children;
       }
-
-      // 2.2 Update document
-      this.document.version = serverVersion;
-      this.document.children = this.editor.children;
+    } catch {
+      this.requireReload('sync_server_operations_error');
     }
 
-    if (this.revertOperationList.length === 0) {
-      Promise.resolve().then(() => {
-        this.editor.isRemote = false;
-        stateDebug(`State Changed: ${this.state} -> ${STATE.IDLE}`);
-        this.state = STATE.IDLE;
-        this._sendingOperations = null;
+    // Slate flushes the reverted and remote operations before replaying local batches.
+    Promise.resolve().then(this.replayPendingBatches);
+  };
 
-        this.revertOperationList = [];
-      });
+  replayPendingBatches = () => {
+    this.editor.isRemote = false;
+    if (this.state === STATE.NEED_RELOAD) return;
+
+    const start = this.editor.operations.length;
+    try {
+      this.operationBatches = this.operationBatches.map(batch => {
+        const offset = this.editor.operations.length;
+        reExecRevertOperationList(this.editor, [batch.operations]);
+        const operations = this.editor.operations.slice(offset).filter(operation => operation.type !== 'set_selection');
+        return { ...batch, operations };
+      }).filter(batch => batch.operations.length > 0);
+    } catch {
+      this.requireReload('sync_server_operations_error');
       return;
+    } finally {
+      // Slate's onChange must skip replayed operations, including a partial replay.
+      this.editor.operations.slice(start).forEach(operation => this.replayedOperations.add(operation));
     }
 
-    // Set isRemote to false must be in Promise.resolve function, make sure the modification of isRemote is later than the onChange event
-    Promise.resolve().then(() => {
-      // reset execute remote operations flag
-      this.editor.isRemote = false;
-
-      stateDebug(`State Changed: ${this.state} -> ${STATE.IDLE}`);
-      this.state = STATE.IDLE;
-      this._sendingOperations = null;
-
-      // 3. Execute pending operations
-      // 3.1 Re-execute operations
-      conflictDebug('Editor isRemote is false: %s', this.editor.isRemote);
-      conflictDebug('Re-execute pending operations, %O', this.revertOperationList);
-      reExecRevertOperationList(this.editor, this.revertOperationList);
-
-      // 3.2 Clear revert operationList
-      this.revertOperationList = [];
-      conflictDebug('Complete conflict resolution');
-    });
+    if (this.state !== STATE.CONFLICT) return;
+    stateDebug(`State Changed: ${this.state} -> ${STATE.IDLE}`);
+    this.state = STATE.IDLE;
+    Promise.resolve().then(this.sendOperations);
   };
 
   sendCursorLocation = (location) => {
@@ -380,12 +335,8 @@ class SocketManager {
       this.editor.onCursor && this.editor.onCursor(this.editor.cursors);
     }
 
-    if (type === 'disconnect') {
-      // current state is sending
-      if (this._sendingOperations) {
-        this.pendingOperationList.unshift(this._sendingOperations.slice());
-        this._sendingOperations = null;
-      }
+    if (type === 'disconnect' && this.state !== STATE.NEED_RELOAD) {
+      this.inFlightAck = null;
       stateDebug(`State Changed: ${this.state} -> ${STATE.DISCONNECT}`);
       this.state = STATE.DISCONNECT;
     }
