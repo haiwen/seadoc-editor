@@ -89,14 +89,14 @@ describe('SocketManager operation batches', () => {
   });
 
   test('counts the in-flight batch toward the backlog limit', () => {
-    for (let index = 0; index < 49; index++) {
+    for (let index = 0; index < 199; index++) {
       manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'b' }]);
     }
-    expect(manager.getUnconfirmedBatchCount()).toBe(50);
+    expect(manager.getUnconfirmedBatchCount()).toBe(200);
     expect(manager.eventBus.dispatch).not.toHaveBeenCalled();
 
     manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'c' }]);
-    expect(manager.getUnconfirmedBatchCount()).toBe(51);
+    expect(manager.getUnconfirmedBatchCount()).toBe(201);
     expect(manager.eventBus.dispatch).toHaveBeenCalledWith('pending_operations_exceed_limit', undefined);
   });
 

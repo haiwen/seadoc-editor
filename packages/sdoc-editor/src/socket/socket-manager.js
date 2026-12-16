@@ -102,7 +102,7 @@ class SocketManager {
     this.operationBatches.push({ operations: newOperations, enqueuedAt });
 
     const [oldestBatch] = this.operationBatches;
-    if (enqueuedAt - oldestBatch.enqueuedAt > 30000 || this.getUnconfirmedBatchCount() > 50) {
+    if (enqueuedAt - oldestBatch.enqueuedAt > 30000 || this.getUnconfirmedBatchCount() > 200) {
       this.dispatchConnectState('pending_operations_exceed_limit');
     }
 
