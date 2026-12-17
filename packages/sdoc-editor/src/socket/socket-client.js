@@ -159,6 +159,7 @@ class SocketClient {
       await new Promise(resolve => setTimeout(resolve, 1000));
 
       const config = this.config;
+      this.isReconnect = true;
       this.socket = io(config.sdocServer, {
         reconnection: true,
         auth: { token: config.accessToken },
