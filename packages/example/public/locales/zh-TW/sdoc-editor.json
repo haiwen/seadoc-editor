@@ -350,7 +350,7 @@
   "Font": "字體",
   "All_fonts": "所有字體",
   "Default_font": "預設字體",
-  "Pending_operations_exceed_limit": "待處理操作超過限制",
+  "Pending_operations_exceed_limit": "你的變更仍在同步。請稍候，等這則提示消失後再試。",
   "Recently_saved": "最近保存",
   "Text_Link": "文字鏈結",
   "Icon_and_text_Link": "圖標和文字鏈結",

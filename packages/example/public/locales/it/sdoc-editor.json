@@ -350,7 +350,7 @@
   "Font": "Carattere",
   "All_fonts": "Tutti i caratteri",
   "Default_font": "Carattere predefinito",
-  "Pending_operations_exceed_limit": "Le operazioni in sospeso superano il limite",
+  "Pending_operations_exceed_limit": "Le tue modifiche sono ancora in fase di sincronizzazione. Attendi un momento e riprova quando questo messaggio scompare.",
   "Recently_saved": "Salvato di recente",
   "Text_Link": "Link di testo",
   "Icon_and_text_Link": "Link icona e testo",

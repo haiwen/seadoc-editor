@@ -350,7 +350,7 @@
   "Font": "Police",
   "All_fonts": "Toutes les polices",
   "Default_font": "Police par défaut",
-  "Pending_operations_exceed_limit": "Plusieurs opérations n'ont pas été synchronisées avec le serveur. Veuillez vérifier votre réseau.",
+  "Pending_operations_exceed_limit": "Vos modifications sont toujours en cours de synchronisation. Veuillez patienter un instant et réessayer lorsque ce message aura disparu.",
   "Recently_saved": "Récemment sauvegardé",
   "Text_Link": "Lien texte",
   "Icon_and_text_Link": "Icône et texte Lien",

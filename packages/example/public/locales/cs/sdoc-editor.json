@@ -350,7 +350,7 @@
   "Font": "Písmo",
   "All_fonts": "Všechna písma",
   "Default_font": "Výchozí písma",
-  "Pending_operations_exceed_limit": "Překročen limit挂起操作超过限制",
+  "Pending_operations_exceed_limit": "Vaše změny se stále synchronizují. Chvíli počkejte a zkuste to znovu, až tato zpráva zmizí.",
   "Recently_saved": "Používané récentně",
   "Text_Link": "Text odkaz",
   "Icon_and_text_Link": "Ikona a text odkaz",

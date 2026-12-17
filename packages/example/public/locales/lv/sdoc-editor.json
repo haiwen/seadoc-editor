@@ -350,7 +350,7 @@
   "Font": "Fonts",
   "All_fonts": "Visi fonti",
   "Default_font": "Noklusējuma fonts",
-  "Pending_operations_exceed_limit": "Vairākas darbības nav sinhronizētas ar serveri. Lūdzu, pārbaudiet tīkla savienojumu.",
+  "Pending_operations_exceed_limit": "Jūsu izmaiņas joprojām tiek sinhronizētas. Lūdzu, nedaudz uzgaidiet un mēģiniet vēlreiz, kad šis paziņojums pazudīs.",
   "Recently_saved": "Nesen saglabātie",
   "Text_Link": "Teksta saite",
   "Icon_and_text_Link": "Saite ar ikonu un tekstu",

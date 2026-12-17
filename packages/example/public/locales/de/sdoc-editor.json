@@ -350,7 +350,7 @@
   "Font": "Schriftart",
   "All_fonts": "Alle Schriftarten",
   "Default_font": "Standardschriftart",
-  "Pending_operations_exceed_limit": "Mehrere Operationen wurde noch nicht mit dem Server synchronisiert. Überprüfen Sie Ihr Netzwerk.",
+  "Pending_operations_exceed_limit": "Ihre Änderungen werden noch synchronisiert. Bitte warten Sie einen Moment und versuchen Sie es erneut, sobald diese Meldung verschwunden ist.",
   "Recently_saved": "Zuletzt gespeichert",
   "Text_Link": "Textlink",
   "Icon_and_text_Link": "Icon und Textlink",
