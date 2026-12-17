@@ -142,6 +142,7 @@
   "Last_update": "Dernière mise à jour",
   "Tags": "Tags",
   "Add_participants": "Ajouter des participants",
+  "Clear": "Effacer",
   "Clear_format": "Sans formatage",
   "MarkdownLint": {
     "missing_h1": {
@@ -350,7 +351,7 @@
   "Font": "Police",
   "All_fonts": "Toutes les polices",
   "Default_font": "Police par défaut",
-  "Pending_operations_exceed_limit": "Vos modifications sont toujours en cours de synchronisation. Veuillez patienter un instant et réessayer lorsque ce message aura disparu.",
+  "Pending_operations_exceed_limit": "Your changes are still syncing. Please wait a moment and try again when this message disappears.",
   "Recently_saved": "Récemment sauvegardé",
   "Text_Link": "Lien texte",
   "Icon_and_text_Link": "Icône et texte Lien",
