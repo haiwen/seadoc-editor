@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 3.0.281
+
+### Patch Changes
+
+- Close the context toolbar's More menu when navigating with arrow keys (#380).
+- Track edit batches until the server acknowledges them and resume sending pending edits when the socket is replaced (#381).
+
 ## 3.0.280
 
 ### Patch Changes
