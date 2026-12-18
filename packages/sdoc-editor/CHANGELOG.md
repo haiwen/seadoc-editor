@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 3.0.283
+
+### Patch Changes
+
+- Use the default font for new empty paragraphs created by pressing Enter while preserving the font of existing text (#383).
+
 ## 3.0.282
 
 ### Patch Changes
