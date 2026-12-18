@@ -1,7 +1,7 @@
-import { Editor, Range, Transforms, Point } from '@seafile/slate';
+import { Editor, Path, Point, Range, Text, Transforms } from '@seafile/slate';
 import isHotkey from 'is-hotkey';
-import { BLOCKQUOTE, LIST_ITEM, PARAGRAPH } from '../../constants';
-import { getSelectedNodeByType, generateDefaultText, isCursorAtBlockStart, findPath, generateDefaultParagraph, getParentNode, getNearestBlockNode } from '../../core';
+import { BLOCKQUOTE, LIST_ITEM, PARAGRAPH, TEXT_STYLE_MAP } from '../../constants';
+import { getSelectedNodeByType, generateDefaultText, isCursorAtBlockStart, generateDefaultParagraph } from '../../core';
 import { isSingleListItem } from '../list/helpers';
 
 const withParagraph = (editor) => {
@@ -133,17 +133,32 @@ const withParagraph = (editor) => {
   };
 
   newEditor.insertBreak = () => {
-    const selectedNode = getSelectedNodeByType(newEditor, PARAGRAPH);
-    if (selectedNode != null && isCursorAtBlockStart(newEditor)) {
-      const paragraph = generateDefaultParagraph();
-      const targetPath = findPath(editor, selectedNode);
-      const parentNode = getParentNode(newEditor.children, selectedNode.id);
-      if (parentNode?.type !== LIST_ITEM) {
-        Transforms.insertNodes(editor, paragraph, { at: targetPath });
-        return;
-      }
+    const { selection } = newEditor;
+    if (!selection) return insertBreak();
+
+    const paragraphEntry = Editor.above(newEditor, {
+      at: Range.start(selection),
+      match: node => node.type === PARAGRAPH,
+    });
+    if (!paragraphEntry) return insertBreak();
+
+    const [, paragraphPath] = paragraphEntry;
+    if (isCursorAtBlockStart(newEditor) && Editor.parent(newEditor, paragraphPath)[0].type !== LIST_ITEM) {
+      Transforms.insertNodes(newEditor, generateDefaultParagraph(), { at: paragraphPath });
+      return;
     }
+
+    if (!Range.isCollapsed(selection) || paragraphPath.length !== 1) return insertBreak();
+
+    const atEnd = Editor.isEnd(newEditor, selection.anchor, paragraphPath);
+    const atStart = Editor.isStart(newEditor, selection.anchor, paragraphPath);
     insertBreak();
+    if (atStart || atEnd) {
+      Transforms.unsetNodes(newEditor, [TEXT_STYLE_MAP.FONT, TEXT_STYLE_MAP.FONT_SIZE], {
+        at: atEnd ? Path.next(paragraphPath) : paragraphPath,
+        match: node => Text.isText(node) && node.text === '',
+      });
+    }
   };
 
   newEditor.insertFragment = (data) => {
