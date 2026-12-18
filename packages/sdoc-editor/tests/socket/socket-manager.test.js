@@ -1,10 +1,12 @@
 import { createEditor } from '@seafile/slate';
+import withNodeId from '../../src/node-id';
 import SocketClient from '../../src/socket/socket-client';
 import SocketManager from '../../src/socket/socket-manager';
 import withSocketIO from '../../src/socket/with-socket-io';
 
 jest.mock('../../src/socket/socket-client', () => jest.fn().mockImplementation(() => ({
   sendOperations: jest.fn(),
+  sendCursorLocation: jest.fn(),
   getRecentOperations: jest.fn(),
 })));
 jest.mock('../../src/constants', () => ({}));
@@ -88,6 +90,22 @@ describe('SocketManager operation batches', () => {
     expect(manager.getUnconfirmedBatchCount()).toBe(0);
   });
 
+  test.each([
+    { path: [1, 0] },
+    { node_id: 'another-text' },
+    { node_id: undefined },
+    { offset: 0 },
+    { type: 'remove_text' },
+    { text: 'c'.repeat(4096) },
+  ])('keeps a separate batch when the next insertion changes %j', change => {
+    const previous = { type: 'insert_text', path: [0, 0], node_id: 'text', offset: 1, text: 'b' };
+    const next = { ...previous, offset: 2, text: 'c', ...change };
+    manager.onReceiveLocalOperations([previous]);
+    manager.onReceiveLocalOperations([next]);
+
+    expect(manager.operationBatches.slice(1).map(batch => batch.operations)).toEqual([[previous], [next]]);
+  });
+
   test('counts the in-flight batch toward the backlog limit', () => {
     for (let index = 0; index < 199; index++) {
       manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'b' }]);
@@ -148,6 +166,38 @@ describe('SocketManager conflict replay', () => {
   afterEach(() => {
     jest.restoreAllMocks();
     SocketManager.destroy();
+  });
+
+  test('combines only queued adjacent text insertions from separate Slate changes', async () => {
+    withNodeId(editor);
+    const point = { path: [0, 0], offset: 1 };
+    editor.selection = { anchor: point, focus: point };
+    const send = manager.socketClient.sendOperations;
+
+    editor.insertText('a');
+    await Promise.resolve();
+    editor.insertText('你😀');
+    await Promise.resolve();
+    const originalInsertion = manager.operationBatches[1].operations[0];
+    editor.insertText('好');
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(originalInsertion.text).toBe('你😀');
+
+    clock.mockReturnValue(2000);
+    send.mock.calls[0][3]({ success: true, version: 2 });
+    const combined = insertText([0, 0], 2, '你😀好', 'text');
+    expect(send.mock.calls[1].slice(0, 2)).toEqual([[combined], 2]);
+    expect(manager.operationBatches[0].enqueuedAt).toBe(1000);
+
+    manager.dispatchConnectState('disconnect');
+    editor.insertText('！');
+    await Promise.resolve();
+    manager.onReconnect({ version: 2 });
+    expect(send.mock.calls[2].slice(0, 2)).toEqual([[combined], 2]);
+    send.mock.calls[2][3]({ success: true, version: 3 });
+    expect(send.mock.calls[3].slice(0, 2)).toEqual([[insertText([0, 0], 6, '！', 'text')], 3]);
+    expect(editor.children[0].children[0].text).toBe('xa你😀好！');
   });
 
   test('keeps both enqueue times and sends the rebased operations once', async () => {
