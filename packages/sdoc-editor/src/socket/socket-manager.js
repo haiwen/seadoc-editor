@@ -1,3 +1,4 @@
+import { Path } from '@seafile/slate';
 import { INTERNAL_EVENT } from '../constants';
 import { deleteCursor } from '../cursor/helper';
 import { conflictDebug, serverDebug, stateDebug } from '../utils/debug';
@@ -18,6 +19,14 @@ const STATE = {
 };
 
 const RELOAD_ERRORS = ['load_document_content_error', 'save_operations_to_database_error', 'token_expired'];
+const MAX_MERGED_TEXT_LENGTH = 4096;
+
+const canMergeInsertText = (previous, next) => (
+  previous.type === 'insert_text' && next.type === 'insert_text' &&
+  previous.node_id && previous.node_id === next.node_id && Path.equals(previous.path, next.path) &&
+  next.offset === previous.offset + previous.text.length &&
+  previous.text.length + next.text.length <= MAX_MERGED_TEXT_LENGTH
+);
 
 class SocketManager {
 
@@ -99,7 +108,14 @@ class SocketManager {
     const newOperations = operations.filter(operation => !this.replayedOperations.has(operation));
     if (newOperations.length === 0) return;
     const enqueuedAt = Date.now();
-    this.operationBatches.push({ operations: newOperations, enqueuedAt });
+    // The first batch may already have been sent, even if its ACK was lost on disconnect.
+    const tail = this.operationBatches.length > 1 ? this.operationBatches[this.operationBatches.length - 1] : null;
+    if (tail?.operations.length === 1 && newOperations.length === 1 && canMergeInsertText(tail.operations[0], newOperations[0])) {
+      const [previous] = tail.operations;
+      tail.operations = [{ ...previous, text: previous.text + newOperations[0].text }];
+    } else {
+      this.operationBatches.push({ operations: newOperations, enqueuedAt });
+    }
 
     const [oldestBatch] = this.operationBatches;
     if (enqueuedAt - oldestBatch.enqueuedAt > 30000 || this.getUnconfirmedBatchCount() > 200) {
