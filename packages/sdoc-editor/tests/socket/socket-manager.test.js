@@ -1,17 +1,23 @@
+import { createEditor } from '@seafile/slate';
 import SocketClient from '../../src/socket/socket-client';
 import SocketManager from '../../src/socket/socket-manager';
+import withSocketIO from '../../src/socket/with-socket-io';
 
 jest.mock('../../src/socket/socket-client', () => jest.fn().mockImplementation(() => ({
   sendOperations: jest.fn(),
+  getRecentOperations: jest.fn(),
 })));
 jest.mock('../../src/constants', () => ({}));
 jest.mock('../../src/cursor/helper', () => ({}));
-jest.mock('../../src/socket/helpers', () => ({}));
+jest.mock('../../src/extension/core', () => {
+  const { Node } = require('@seafile/slate');
+  return { getNode: (editor, path) => Node.has(editor, path) ? Node.get(editor, path) : null };
+});
 jest.mock('../../src/utils/debug', () => ({
   clientDebug: jest.fn(), conflictDebug: jest.fn(), serverDebug: jest.fn(), stateDebug: jest.fn(),
 }));
 
-describe('SocketManager failed acknowledgements', () => {
+describe('SocketManager operation batches', () => {
   let manager;
   let acknowledge;
 
@@ -31,10 +37,14 @@ describe('SocketManager failed acknowledgements', () => {
     manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'b' }]);
 
     expect(manager.state).toBe('need_reload');
-    expect(manager._sendingOperations).toBeNull();
+    expect(manager.inFlightAck).toBeNull();
     expect(manager.eventBus.dispatch).toHaveBeenCalledWith('sync_server_operations_error', undefined);
     expect(manager.socketClient.sendOperations).toHaveBeenCalledTimes(1);
-    expect(manager.pendingOperationList).toHaveLength(1);
+    expect(manager.getUnconfirmedBatchCount()).toBe(2);
+    expect(manager.operationBatches[0].operations).toEqual([{ type: 'insert_text', text: 'a' }]);
+    manager.dispatchConnectState('disconnect');
+    manager.onReconnect({ version: 1 });
+    expect(manager.socketClient.sendOperations).toHaveBeenCalledTimes(1);
   });
 
   test('handles an empty acknowledgement as a synchronization failure', () => {
@@ -52,19 +62,162 @@ describe('SocketManager failed acknowledgements', () => {
   });
 
   test('keeps version conflict resolution', () => {
+    const [batch] = manager.operationBatches;
     manager.resolveConflicting = jest.fn();
     acknowledge({ success: false, error_type: 'version_behind_server', lose_operations: [] });
 
     expect(manager.state).toBe('conflict');
     expect(manager.resolveConflicting).toHaveBeenCalledWith([]);
+    expect(manager.operationBatches[0]).toBe(batch);
+    expect(manager.getUnconfirmedBatchCount()).toBe(1);
   });
 
   test('continues sending after a successful acknowledgement', () => {
-    acknowledge({ success: true, version: 2 });
     manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'b' }]);
+    expect(manager.getUnconfirmedBatchCount()).toBe(2);
+
+    acknowledge({ success: true, version: 2 });
 
     expect(manager.document.version).toBe(2);
     expect(manager.socketClient.sendOperations).toHaveBeenCalledTimes(2);
     expect(SocketClient).toHaveBeenCalledTimes(1);
+    expect(manager.operationBatches[0].operations).toEqual([{ type: 'insert_text', text: 'b' }]);
+    expect(manager.getUnconfirmedBatchCount()).toBe(1);
+
+    manager.socketClient.sendOperations.mock.calls[1][3]({ success: true, version: 3 });
+    expect(manager.getUnconfirmedBatchCount()).toBe(0);
+  });
+
+  test('counts the in-flight batch toward the backlog limit', () => {
+    for (let index = 0; index < 199; index++) {
+      manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'b' }]);
+    }
+    expect(manager.getUnconfirmedBatchCount()).toBe(200);
+    expect(manager.eventBus.dispatch).not.toHaveBeenCalled();
+
+    manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'c' }]);
+    expect(manager.getUnconfirmedBatchCount()).toBe(201);
+    expect(manager.eventBus.dispatch).toHaveBeenCalledWith('pending_operations_exceed_limit', undefined);
+  });
+
+  test('reuses the original batch on reconnect and ignores acknowledgements for the previous attempt', () => {
+    const [batch] = manager.operationBatches;
+    manager.dispatchConnectState('disconnect');
+    expect(manager.inFlightAck).toBeNull();
+
+    manager.onReconnect({ version: 1 });
+    const retry = manager.socketClient.sendOperations.mock.calls[1][3];
+    acknowledge({ success: true, version: 2 });
+    expect(manager.document.version).toBe(1);
+    expect(manager.getUnconfirmedBatchCount()).toBe(1);
+    expect(manager.operationBatches[0]).toBe(batch);
+
+    retry({ success: true, version: 2 });
+    expect(manager.document.version).toBe(2);
+    expect(manager.getUnconfirmedBatchCount()).toBe(0);
+  });
+});
+
+describe('SocketManager conflict replay', () => {
+  let editor;
+  let manager;
+  let clock;
+
+  const insertText = (path, offset, text, nodeId) => ({
+    type: 'insert_text', path, offset, text, node_id: nodeId,
+  });
+
+  const replaceDocumentOnReconnect = () => {
+    manager.dispatchConnectState('disconnect');
+    manager.onReconnect({ version: 5 });
+    manager.onGetRecentOperations({
+      mode: 'document',
+      content: { version: 5, children: [{ id: 'paragraph', children: [{ id: 'text', text: 'y' }] }] },
+    });
+  };
+
+  beforeEach(() => {
+    const config = { user: {} };
+    const document = { version: 1 };
+    editor = withSocketIO(createEditor(), { document, config });
+    editor.children = [{ id: 'paragraph', children: [{ id: 'text', text: 'x' }] }];
+    manager = SocketManager.getInstance(editor, document, config);
+    clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    SocketManager.destroy();
+  });
+
+  test('keeps both enqueue times and sends the rebased operations once', async () => {
+    editor.apply(insertText([0, 0], 1, 'a', 'text'));
+    await Promise.resolve();
+    clock.mockReturnValue(2000);
+    editor.apply(insertText([0, 0], 2, 'b', 'text'));
+    await Promise.resolve();
+
+    const send = manager.socketClient.sendOperations;
+    clock.mockReturnValue(32000);
+    send.mock.calls[0][3]({
+      success: false,
+      error_type: 'version_behind_server',
+      lose_operations: [{
+        version: 2,
+        operations: [{
+          type: 'insert_node', path: [0], node: { id: 'remote', children: [{ text: 'remote' }] },
+        }],
+      }],
+    });
+
+    expect(manager.getUnconfirmedBatchCount()).toBe(2);
+    // Slate flushes the remote edits, then the replayed local edits.
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(editor.children[1].children[0].text).toBe('xab');
+    expect(manager.operationBatches.map(batch => batch.enqueuedAt)).toEqual([1000, 2000]);
+    expect(send.mock.calls[1].slice(0, 2)).toEqual([[insertText([1, 0], 1, 'a', 'text')], 2]);
+
+    send.mock.calls[1][3]({ success: true, version: 3 });
+    expect(send.mock.calls[2].slice(0, 2)).toEqual([[insertText([1, 0], 2, 'b', 'text')], 3]);
+    send.mock.calls[2][3]({ success: true, version: 4 });
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(manager.getUnconfirmedBatchCount()).toBe(0);
+  });
+
+  test('replays an unconfirmed batch when reconnect replaces the document', async () => {
+    editor.apply(insertText([0, 0], 1, 'a', 'text'));
+    await Promise.resolve();
+    replaceDocumentOnReconnect();
+    await Promise.resolve();
+
+    expect(editor.children[0].children[0].text).toBe('ya');
+    expect(manager.operationBatches[0].enqueuedAt).toBe(1000);
+    expect(manager.socketClient.sendOperations.mock.calls[1].slice(0, 2)).toEqual([
+      [insertText([0, 0], 1, 'a', 'text')], 5,
+    ]);
+    expect(manager.getUnconfirmedBatchCount()).toBe(1);
+  });
+
+  test('retains the original batch when replay only applies part of it', async () => {
+    editor.apply(insertText([0, 0], 1, 'a', 'text'));
+    editor.apply(insertText([0, 0], 2, 'b', 'text'));
+    await Promise.resolve();
+    const [batch] = manager.operationBatches;
+
+    const apply = editor.apply;
+    jest.spyOn(editor, 'apply').mockImplementation(operation => {
+      if (operation.text === 'b') throw new Error('Replay failed');
+      apply(operation);
+    });
+    replaceDocumentOnReconnect();
+    await Promise.resolve();
+
+    expect(editor.children[0].children[0].text).toBe('ya');
+    expect(manager.state).toBe('need_reload');
+    expect(manager.operationBatches[0]).toBe(batch);
+    expect(manager.getUnconfirmedBatchCount()).toBe(1);
+    expect(manager.socketClient.sendOperations).toHaveBeenCalledTimes(1);
   });
 });
