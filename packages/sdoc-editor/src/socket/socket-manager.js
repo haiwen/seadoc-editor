@@ -218,6 +218,10 @@ class SocketManager {
       Promise.resolve().then(_ => {
         this.editor.isRemote = false;
         this.dispatchConnectState(error_type);
+        // Restore the Android saving indicator after the operation error.
+        if (this.state === STATE.SENDING && this.operationBatches.length > 0) {
+          this.dispatchConnectState('is-saving');
+        }
 
         // send next operations
         this.sendNextOperations();
