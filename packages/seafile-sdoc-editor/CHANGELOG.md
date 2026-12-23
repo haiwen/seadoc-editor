@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 3.0.284
+
+### Patch Changes
+
+- Keep the editor's save status in sync with pending operations, restore saving feedback on Android after a rejected operation, and remove notifications dismissed before they mount (#384).
+- Updated dependencies
+  - @seafile/sdoc-editor@3.0.284
+
 ## 3.0.283
 
 ### Patch Changes
