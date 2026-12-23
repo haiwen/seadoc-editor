@@ -6,6 +6,8 @@ import PropTypes from 'prop-types';
 
 import './style.css';
 
+const SAVE_STATUS_DURATION = 1000;
+
 const propTypes = {
   isEditMode: PropTypes.bool,
   t: PropTypes.func.isRequired,
@@ -16,19 +18,18 @@ class TipMessage extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
-      isSaved: false,
       isSaving: false,
       lastSavedAt: '',
     };
-    this.saveTimer = null;
-    this.isTokenExpired = false;
+    this.saveStatusShownAt = null;
+    this.isSyncBlocked = false;
   }
 
   componentDidMount() {
     const eventBus = EventBus.getInstance();
     this.unsubscribeSavingEvent = eventBus.subscribe('is-saving', this.onDocumentSaving);
     this.unsubscribeSavedEvent = eventBus.subscribe('saved', this.onDocumentSaved);
-    this.unsubscribeSavedEvent = eventBus.subscribe('connect', this.onConnect);
+    this.unsubscribeConnectEvent = eventBus.subscribe('connect', this.onConnect);
     // offline reconnect
     this.unsubscribeDisconnectEvent = eventBus.subscribe('disconnect', this.onDisconnect);
     this.unsubscribeReconnectErrorEvent = eventBus.subscribe('reconnect_error', this.onReconnectError);
@@ -39,15 +40,17 @@ class TipMessage extends React.Component {
     this.unsubscribeSyncServerOpError = eventBus.subscribe('sync_server_operations_error', this.onSyncServerOperationError);
     this.unsubscribeDocumentLoadError = eventBus.subscribe('load_document_content_error', this.onInternalServerExecError);
     this.unsubscribeOperationsSaveError = eventBus.subscribe('save_operations_to_database_error', this.onInternalServerExecError);
-    this.unsubscribeOperationsSaveError = eventBus.subscribe('token_expired', this.onTokenExpiredError);
+    this.unsubscribeTokenExpiredEvent = eventBus.subscribe('token_expired', this.onTokenExpiredError);
 
     // local error
     this.unsubscribePendingOpExceedLimit = eventBus.subscribe('pending_operations_exceed_limit', this.onPendingOpExceedLimit);
+    this.unsubscribePendingOperationsCleared = eventBus.subscribe('pending_operations_cleared', this.onPendingOperationsCleared);
   }
 
   componentWillUnmount() {
     this.unsubscribeSavingEvent();
     this.unsubscribeSavedEvent();
+    this.unsubscribeConnectEvent();
 
     this.unsubscribeDisconnectEvent();
     this.unsubscribeReconnectErrorEvent();
@@ -56,10 +59,15 @@ class TipMessage extends React.Component {
     this.unsubscribeOpExecError();
     this.unsubscribeSyncServerOpError();
     this.unsubscribePendingOpExceedLimit();
+    this.unsubscribePendingOperationsCleared();
     this.unsubscribeDocumentLoadError();
     this.unsubscribeOperationsSaveError();
+    this.unsubscribeTokenExpiredEvent();
 
-    clearTimeout(this.saveTimer);
+    clearTimeout(this.saveStatusTimer);
+    this.closePendingOperationsToast();
+    this.connectionToast?.close();
+    this.blockingErrorToast?.close();
   }
 
   onOperationExecuteError = () => {
@@ -69,98 +77,127 @@ class TipMessage extends React.Component {
   };
 
   onSyncServerOperationError = () => {
+    if (this.isSyncBlocked) return;
+    this.onSyncBlocked();
     const { t } = this.props;
     const message = t('Failed_to_sync_with_server_operations');
-    toaster.danger(message, { hasCloseButton: false, duration: null });
+    this.blockingErrorToast = toaster.danger(message, { hasCloseButton: false, duration: null });
   };
 
   onInternalServerExecError = () => {
+    if (this.isSyncBlocked) return;
+    this.onSyncBlocked();
     const { t } = this.props;
     const message = t('Internal_server_exec_operations_error');
-    toaster.danger(message, { hasCloseButton: false, duration: null });
+    this.blockingErrorToast = toaster.danger(message, { hasCloseButton: false, duration: null });
   };
 
-  onTokenExpiredError = (msg) => {
-    if (this.isTokenExpired) return;
-    this.isTokenExpired = true;
+  onTokenExpiredError = () => {
+    if (this.isSyncBlocked) return;
+    this.onSyncBlocked();
     const { t } = this.props;
     const message = t('Token_expired_Please_refresh_the_page');
-    toaster.closeAll();
-    toaster.danger(message, { duration: null });
+    this.blockingErrorToast = toaster.danger(message, { duration: null });
+  };
+
+  onSyncBlocked = () => {
+    this.isSyncBlocked = true;
+    clearTimeout(this.saveStatusTimer);
+    this.closePendingOperationsToast();
+    this.onConnect();
+    this.setState({ isSaving: false });
   };
 
   onPendingOpExceedLimit = () => {
-    if (this.isTokenExpired) return;
+    if (this.isSyncBlocked || this.pendingOperationsToast) return;
     const { t } = this.props;
-    toaster.closeAll();
     const message = t('Pending_operations_exceed_limit');
-    toaster.warning(message, { duration: 5 });
+    this.pendingOperationsToast = toaster.warning(message, { hasCloseButton: false, duration: null });
+  };
+
+  closePendingOperationsToast = () => {
+    this.pendingOperationsToast?.close();
+    this.pendingOperationsToast = null;
+  };
+
+  onPendingOperationsCleared = () => {
+    clearTimeout(this.saveStatusTimer);
+    this.isShowingSaving = false;
+    this.saveStatusShownAt = null;
+    this.closePendingOperationsToast();
+    this.setState({ isSaving: false });
   };
 
   onDisconnect = () => {
-    if (this.isTokenExpired) return;
+    if (this.isSyncBlocked) return;
     const { t, isEditMode } = this.props;
     if (!isEditMode) return;
     const message = t('Server_is_not_connected_Operation_will_be_sent_to_server_later');
-    toaster.warning(message, { hasCloseButton: true, duration: null });
+    this.connectionToast?.close();
+    this.connectionToast = toaster.warning(message, { hasCloseButton: true, duration: null });
   };
 
   onReconnectError = () => {
-    if (this.isTokenExpired) return;
+    if (this.isSyncBlocked) return;
     if (!this.isConnectError) {
       this.isConnectError = true;
       const { t } = this.props;
       const message = t('Server_is_disconnected_Reconnecting');
-      toaster.closeAll();
-      toaster.warning(message, { hasCloseButton: true, duration: null });
+      this.connectionToast?.close();
+      this.connectionToast = toaster.warning(message, { hasCloseButton: true, duration: null });
     }
   };
 
   onConnect = () => {
-    if (this.isTokenExpired) return;
     this.isConnectError = false;
-    toaster.closeAll();
+    this.connectionToast?.close();
+    this.connectionToast = null;
   };
 
   onReconnect = () => {
-    if (this.isTokenExpired) return;
-    this.isConnectError = false;
+    if (this.isSyncBlocked) return;
+    this.onConnect();
     const { t } = this.props;
     const message = t('Server_is_reconnected');
-    toaster.closeAll();
     toaster.success(message); // close after serval seconds
   };
 
   onDocumentSaving = () => {
-    this.setState({
-      isSaving: true,
-      isSaved: false
-    });
+    if (this.isSyncBlocked) return;
+    this.setSavingStatus(true);
   };
 
   onDocumentSaved = (lastSavedAt) => {
-    if (this.saveTimer) clearTimeout(this.saveTimer);
-    if (this.resetTimer) clearTimeout(this.resetTimer);
-    this.saveTimer = setTimeout(() => {
-      this.setState({
-        lastSavedAt,
-        isSaving: false,
-        isSaved: true
-      });
-    }, 1000);
-    this.resetTimer = setTimeout(() => {
-      this.setState({
-        isSaving: false,
-        isSaved: false
-      });
-    }, 2000);
+    if (this.isSyncBlocked) return;
+    this.closePendingOperationsToast();
+    this.setState({ lastSavedAt });
+    this.setSavingStatus(false);
+  };
+
+  setSavingStatus = (isSaving) => {
+    clearTimeout(this.saveStatusTimer);
+    if (this.isShowingSaving === isSaving) return;
+
+    const showStatus = () => {
+      this.isShowingSaving = isSaving;
+      this.saveStatusShownAt = Date.now();
+      this.setState({ isSaving });
+    };
+
+    const delay = this.saveStatusShownAt === null ? 0 : SAVE_STATUS_DURATION - (Date.now() - this.saveStatusShownAt);
+    if (delay > 0) {
+      this.saveStatusTimer = setTimeout(showStatus, delay);
+    } else {
+      showStatus();
+    }
   };
 
   render = () => {
+    if (this.isSyncBlocked) return null;
     const { t } = this.props;
-    const { isSaved, isSaving, lastSavedAt } = this.state;
+    const { isSaving, lastSavedAt } = this.state;
 
-    if (isSaving && !isSaved) {
+    if (isSaving) {
       return <span className="sdoc-tip-message">{t('Saving')}</span>;
     }
 

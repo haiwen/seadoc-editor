@@ -49,7 +49,7 @@ export default class Toast extends React.PureComponent {
   };
 
   state = {
-    isShown: true,
+    isShown: this.props.isShown !== false,
     height: 0
   };
 
@@ -63,6 +63,11 @@ export default class Toast extends React.PureComponent {
   }
 
   componentDidMount() {
+    if (!this.state.isShown) {
+      // A toast closed before mounting has no exit transition.
+      this.props.onRemove?.();
+      return;
+    }
     this.startCloseTimer();
   }
 

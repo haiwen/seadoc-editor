@@ -20,6 +20,8 @@ const STATE = {
 
 const RELOAD_ERRORS = ['load_document_content_error', 'save_operations_to_database_error', 'token_expired'];
 const MAX_MERGED_TEXT_LENGTH = 4096;
+const MAX_PENDING_BATCHES = 200;
+const MAX_PENDING_AGE = 30000;
 
 const canMergeInsertText = (previous, next) => (
   previous.type === 'insert_text' && next.type === 'insert_text' &&
@@ -36,6 +38,8 @@ class SocketManager {
     this.socketClient = new SocketClient(config);
     this.operationBatches = [];
     this.inFlightAck = null; // When set, the first batch is in flight.
+    this.pendingWarningTimer = null;
+    this.hasPendingWarning = false;
     this.replayedOperations = new WeakSet();
     this.eventBus = EventBus.getInstance();
     this.state = STATE.IDLE;
@@ -107,6 +111,7 @@ class SocketManager {
     // Replayed operations are already queued with their original enqueue time.
     const newOperations = operations.filter(operation => !this.replayedOperations.has(operation));
     if (newOperations.length === 0) return;
+    const wasEmpty = this.operationBatches.length === 0;
     const enqueuedAt = Date.now();
     // The first batch may already have been sent, even if its ACK was lost on disconnect.
     const tail = this.operationBatches.length > 1 ? this.operationBatches[this.operationBatches.length - 1] : null;
@@ -117,12 +122,38 @@ class SocketManager {
       this.operationBatches.push({ operations: newOperations, enqueuedAt });
     }
 
+    if (wasEmpty && this.state !== STATE.NEED_RELOAD) {
+      this.dispatchConnectState('is-saving');
+    }
+    this.checkPendingOperations();
+    this.sendOperations();
+  };
+
+  checkPendingOperations = () => {
+    clearTimeout(this.pendingWarningTimer);
+    if (this.hasPendingWarning || this.state === STATE.NEED_RELOAD) return;
     const [oldestBatch] = this.operationBatches;
-    if (enqueuedAt - oldestBatch.enqueuedAt > 30000 || this.getUnconfirmedBatchCount() > 200) {
+    if (!oldestBatch) return;
+
+    const elapsed = Date.now() - oldestBatch.enqueuedAt;
+    if (elapsed > MAX_PENDING_AGE || this.getUnconfirmedBatchCount() > MAX_PENDING_BATCHES) {
+      this.hasPendingWarning = true;
       this.dispatchConnectState('pending_operations_exceed_limit');
+      return;
     }
 
-    this.sendOperations();
+    this.pendingWarningTimer = setTimeout(this.checkPendingOperations, MAX_PENDING_AGE - elapsed + 1);
+  };
+
+  onPendingOperationsUpdated = (savedAt) => {
+    if (this.operationBatches.length > 0) {
+      this.checkPendingOperations();
+      return;
+    }
+
+    clearTimeout(this.pendingWarningTimer);
+    this.hasPendingWarning = false;
+    this.dispatchConnectState(savedAt === undefined ? 'pending_operations_cleared' : 'saved', savedAt);
   };
 
   sendOperations = () => {
@@ -147,15 +178,15 @@ class SocketManager {
       this.sendOperationsCallback(result);
     };
     this.inFlightAck = acknowledge;
-    this.dispatchConnectState('is-saving');
-    if (this.inFlightAck !== acknowledge) return;
     this.socketClient.sendOperations(batch.operations, this.document.version, this.editor.selection, acknowledge);
   };
 
-  requireReload = (errorType) => {
+  requireReload = (errorType, message) => {
     stateDebug(`State Changed: ${this.state} -> ${STATE.NEED_RELOAD}`);
     this.state = STATE.NEED_RELOAD;
-    this.dispatchConnectState(errorType);
+    this.inFlightAck = null;
+    clearTimeout(this.pendingWarningTimer);
+    this.eventBus.dispatch(errorType, message);
   };
 
   sendOperationsCallback = (result) => {
@@ -163,8 +194,7 @@ class SocketManager {
       this.operationBatches.shift();
       const { version: serverVersion } = result;
       this.document['version'] = serverVersion;
-      const lastSavedAt = new Date().getTime();
-      this.dispatchConnectState('saved', lastSavedAt);
+      this.onPendingOperationsUpdated(Date.now());
 
       // send next operations
       this.sendNextOperations();
@@ -182,15 +212,16 @@ class SocketManager {
       this.editor.isRemote = true;
       revertOperationList(this.editor, [this.operationBatches[0].operations]);
       this.operationBatches.shift();
-
-      // Update the save time after revert
-      const lastSavedAt = new Date().getTime();
-      this.dispatchConnectState('saved', lastSavedAt);
+      this.onPendingOperationsUpdated();
 
       // Set isRemote to false must be in Promise.resolve function, make sure the modification of isRemote is later than the onChange event
       Promise.resolve().then(_ => {
         this.editor.isRemote = false;
         this.dispatchConnectState(error_type);
+        // Restore the Android saving indicator after the operation error.
+        if (this.state === STATE.SENDING && this.operationBatches.length > 0) {
+          this.dispatchConnectState('is-saving');
+        }
 
         // send next operations
         this.sendNextOperations();
@@ -218,9 +249,7 @@ class SocketManager {
       try {
         syncRemoteOperations(this.editor, operations);
       } catch (error) {
-        stateDebug(`State Changed: ${this.state} -> ${STATE.CONFLICT}`);
-        this.state = STATE.CONFLICT;
-        this.dispatchConnectState('sync_server_operations_error');
+        this.requireReload('sync_server_operations_error');
         return;
       }
 
@@ -313,6 +342,7 @@ class SocketManager {
     if (this.state === STATE.NEED_RELOAD) return;
 
     const start = this.editor.operations.length;
+    const hadPendingOperations = this.operationBatches.length > 0;
     try {
       this.operationBatches = this.operationBatches.map(batch => {
         const offset = this.editor.operations.length;
@@ -331,6 +361,7 @@ class SocketManager {
     if (this.state !== STATE.CONFLICT) return;
     stateDebug(`State Changed: ${this.state} -> ${STATE.IDLE}`);
     this.state = STATE.IDLE;
+    if (hadPendingOperations) this.onPendingOperationsUpdated();
     Promise.resolve().then(this.sendOperations);
   };
 
@@ -346,6 +377,11 @@ class SocketManager {
   };
 
   dispatchConnectState = (type, message) => {
+    if (RELOAD_ERRORS.includes(type) || type === 'sync_server_operations_error') {
+      this.requireReload(type, message);
+      return;
+    }
+
     if (type === 'leave-room') {
       deleteCursor(this.editor, message);
       this.editor.onCursor && this.editor.onCursor(this.editor.cursors);
@@ -366,6 +402,8 @@ class SocketManager {
   };
 
   closeSocketConnect = () => {
+    clearTimeout(this.pendingWarningTimer);
+    this.inFlightAck = null;
     this.socketClient.disconnectWithServer();
   };
 
@@ -378,6 +416,7 @@ class SocketManager {
   };
 
   static destroy = () => {
+    clearTimeout(this.instance?.pendingWarningTimer);
     this.instance = null;
   };
 
