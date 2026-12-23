@@ -8,6 +8,7 @@ jest.mock('../../src/socket/socket-client', () => jest.fn().mockImplementation((
   sendOperations: jest.fn(),
   sendCursorLocation: jest.fn(),
   getRecentOperations: jest.fn(),
+  disconnectWithServer: jest.fn(),
 })));
 jest.mock('../../src/constants', () => ({}));
 jest.mock('../../src/cursor/helper', () => ({}));
@@ -24,12 +25,18 @@ describe('SocketManager operation batches', () => {
   let acknowledge;
 
   beforeEach(() => {
+    jest.useFakeTimers();
     jest.clearAllMocks();
     manager = new SocketManager({ readonly: false, selection: null }, { version: 1 }, {});
-    manager.eventBus.dispatch = jest.fn();
+    jest.spyOn(manager.eventBus, 'dispatch').mockImplementation(() => {});
     manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'a' }]);
     acknowledge = manager.socketClient.sendOperations.mock.calls[0][3];
     manager.eventBus.dispatch.mockClear();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
   });
 
   test.each([
@@ -85,9 +92,11 @@ describe('SocketManager operation batches', () => {
     expect(SocketClient).toHaveBeenCalledTimes(1);
     expect(manager.operationBatches[0].operations).toEqual([{ type: 'insert_text', text: 'b' }]);
     expect(manager.getUnconfirmedBatchCount()).toBe(1);
+    expect(manager.eventBus.dispatch).not.toHaveBeenCalledWith('saved', expect.any(Number));
 
     manager.socketClient.sendOperations.mock.calls[1][3]({ success: true, version: 3 });
     expect(manager.getUnconfirmedBatchCount()).toBe(0);
+    expect(manager.eventBus.dispatch).toHaveBeenCalledWith('saved', Date.now());
   });
 
   test.each([
@@ -116,7 +125,55 @@ describe('SocketManager operation batches', () => {
     manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'c' }]);
     expect(manager.getUnconfirmedBatchCount()).toBe(201);
     expect(manager.eventBus.dispatch).toHaveBeenCalledWith('pending_operations_exceed_limit', undefined);
+
+    acknowledge({ success: true, version: 2 });
+    expect(manager.getUnconfirmedBatchCount()).toBe(200);
+    manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'd' }]);
+    manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'e' }]);
+    expect(manager.eventBus.dispatch.mock.calls).toEqual([['pending_operations_exceed_limit', undefined]]);
   });
+
+  test('warns once without further input after the oldest remaining batch exceeds 30 seconds', () => {
+    jest.advanceTimersByTime(20000);
+    manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'b' }]);
+    acknowledge({ success: true, version: 2 });
+
+    jest.advanceTimersByTime(30000);
+    expect(manager.eventBus.dispatch).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(manager.eventBus.dispatch.mock.calls).toEqual([['pending_operations_exceed_limit', undefined]]);
+
+    manager.socketClient.sendOperations.mock.calls[1][3]({ success: true, version: 3 });
+    manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'c' }]);
+    manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'd' }]);
+    expect(manager.eventBus.dispatch.mock.calls).toEqual([
+      ['pending_operations_exceed_limit', undefined],
+      ['saved', Date.now()],
+      ['is-saving', undefined],
+    ]);
+    jest.advanceTimersByTime(30001);
+    expect(manager.eventBus.dispatch).toHaveBeenLastCalledWith('pending_operations_exceed_limit', undefined);
+  });
+
+  test.each(['token_expired', 'sync_server_operations_error', 'close'])(
+    'stops monitoring and disregards old acknowledgements on %s',
+    event => {
+      if (event === 'close') {
+        manager.closeSocketConnect();
+      } else {
+        manager.dispatchConnectState(event);
+        manager.onReceiveLocalOperations([{ type: 'insert_text', text: 'b' }]);
+      }
+      manager.eventBus.dispatch.mockClear();
+
+      acknowledge({ success: true, version: 2 });
+      jest.advanceTimersByTime(30001);
+
+      expect(manager.document.version).toBe(1);
+      expect(manager.getUnconfirmedBatchCount()).toBeGreaterThan(0);
+      expect(manager.eventBus.dispatch).not.toHaveBeenCalled();
+    }
+  );
 
   test('reuses the original batch on reconnect and ignores acknowledgements for the previous attempt', () => {
     const [batch] = manager.operationBatches;
@@ -160,6 +217,7 @@ describe('SocketManager conflict replay', () => {
     editor = withSocketIO(createEditor(), { document, config });
     editor.children = [{ id: 'paragraph', children: [{ id: 'text', text: 'x' }] }];
     manager = SocketManager.getInstance(editor, document, config);
+    jest.spyOn(manager.eventBus, 'dispatch').mockImplementation(() => {});
     clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
   });
 
@@ -248,6 +306,39 @@ describe('SocketManager conflict replay', () => {
       [insertText([0, 0], 1, 'a', 'text')], 5,
     ]);
     expect(manager.getUnconfirmedBatchCount()).toBe(1);
+  });
+
+  test('finishes a rejected last edit without reporting it as saved', async () => {
+    editor.apply(insertText([0, 0], 1, 'a', 'text'));
+    await Promise.resolve();
+    manager.eventBus.dispatch.mockClear();
+    manager.socketClient.sendOperations.mock.lastCall[3]({
+      success: false, error_type: 'execute_client_operations_error',
+    });
+    await Promise.resolve();
+
+    expect(editor.children[0].children[0].text).toBe('x');
+    expect(manager.getUnconfirmedBatchCount()).toBe(0);
+    expect(manager.eventBus.dispatch).toHaveBeenCalledWith('pending_operations_cleared', undefined);
+    expect(manager.eventBus.dispatch).toHaveBeenCalledWith('execute_client_operations_error', undefined);
+    expect(manager.eventBus.dispatch).not.toHaveBeenCalledWith('saved', expect.any(Number));
+  });
+
+  test('finishes when conflict replay produces an empty queue', async () => {
+    editor.apply(insertText([0, 0], 1, 'a', 'text'));
+    await Promise.resolve();
+    manager.eventBus.dispatch.mockClear();
+    manager.dispatchConnectState('disconnect');
+    manager.onReconnect({ version: 5 });
+    manager.onGetRecentOperations({
+      mode: 'document',
+      content: { version: 5, children: [{ id: 'other-paragraph', children: [{ id: 'other-text', text: 'y' }] }] },
+    });
+    await Promise.resolve();
+
+    expect(manager.getUnconfirmedBatchCount()).toBe(0);
+    expect(manager.eventBus.dispatch).toHaveBeenCalledWith('pending_operations_cleared', undefined);
+    expect(manager.eventBus.dispatch).not.toHaveBeenCalledWith('saved', expect.any(Number));
   });
 
   test('retains the original batch when replay only applies part of it', async () => {
