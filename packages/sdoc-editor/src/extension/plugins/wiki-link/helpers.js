@@ -12,7 +12,7 @@ export const insertWikiPageLink = (editor, text, wikiRepoId, pageId, icon, isDir
   if (selection == null) return;
   const isCollapsed = Range.isCollapsed(selection);
 
-  // Remove shortcut symbol,if trigger by shortcut
+  // Remove shortcut symbol, if triggered by shortcut
   removeShortCutSymbol(editor);
 
   const wikiLinkNode = generateWikiFileNode(wikiRepoId, pageId, text, icon, isDir);

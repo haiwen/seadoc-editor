@@ -23,7 +23,7 @@ const transformTextNode = (textNode) => {
     mdNode = { ...mdNode, type: 'inlineCode' };
   }
 
-  // blob = true, add strong parent
+  // bold = true, add strong parent
   if (textNode['bold']) {
     mdNode['value'] = mdNode.value ? mdNode.value.trim() : '';
     if (isLastCharPunctuation(mdNode.value)) {

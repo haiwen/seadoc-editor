@@ -64,7 +64,7 @@ export const getBeforeText = (editor) => {
   const { selection } = editor;
   if (selection == null) return { beforeText: '', range: null };
   const { anchor } = selection;
-  // Find the near text node above the current text
+  // Find the nearest text node above the current text
   const [, aboveNodePath] = Editor.above(editor);
   const aboveNodeStartPoint = Editor.start(editor, aboveNodePath); // The starting position of the text node
   const range = { anchor, focus: aboveNodeStartPoint };
