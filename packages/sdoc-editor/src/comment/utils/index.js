@@ -39,7 +39,7 @@ export const searchCollaborators = (collaborators, searchValue, editor) => {
   });
 };
 
-// Mailto, file, tel, callto, sms, cid, xmpp, etc. are not support
+// Mailto, file, tel, callto, sms, cid, xmpp, etc. are not supported
 // const ALLOWED_URL_REG = /((http|https):\/\/[-A-Za-z0-9+&@#/%?=~_|!:,.;]+[-A-Za-z0-9+&@#/%=~_|])/g;
 // export const textToHtml = (text) => {
 //   if (!text) return '';

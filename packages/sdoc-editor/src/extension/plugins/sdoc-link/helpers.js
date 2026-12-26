@@ -57,7 +57,7 @@ export const insertSdocFileLink = (editor, text, uuid) => {
   if (selection == null) return;
   const isCollapsed = Range.isCollapsed(selection);
 
-  // Remove shortcut symbol,if trigger by shortcut
+  // Remove shortcut symbol, if triggered by shortcut
   removeShortCutSymbol(editor);
 
   const sdocFileNode = generateSdocFileNode(uuid, text);
@@ -133,7 +133,7 @@ export const getBeforeText = (editor) => {
   const { selection } = editor;
   if (selection == null) return { beforeText: '', range: null };
   const { anchor } = selection;
-  // Find the near text node above the current text
+  // Find the nearest text node above the current text
   const [[, beforeNodePath]] = Editor.nodes(editor, {
     match: node => Text.isText(node),
     mode: 'lowest'
