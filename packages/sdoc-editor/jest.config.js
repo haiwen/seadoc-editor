@@ -4,7 +4,7 @@ module.exports = {
   rootDir: path.resolve(__dirname, './'),
   roots: ['<rootDir>/tests/'],
   testMatch: ['<rootDir>/tests/**/(*.)+(spec|test).[jt]s?(x)'],
-  testEnvironment: 'jsdom',
+  testEnvironment: '<rootDir>/config/jest/jsdomEnvironment.js',
   moduleNameMapper: {
     '^axios$': require.resolve('axios'),
     '^@/(.*)$': '<rootDir>/src/$1'
